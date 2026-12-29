@@ -123,8 +123,8 @@ async function openBackup() {
 }
 
 const sides = () => el('.tabs', {},
-  el('button', { 'aria-pressed': 'false', onclick: () => location.replace(home) }, '共用'),
-  el('button', { 'aria-pressed': 'true' }, '個人'));
+  el('button', { 'aria-pressed': 'true' }, '個人'),
+  el('button', { 'aria-pressed': 'false', onclick: () => location.replace(home) }, '共用'));
 
 function draw() {
   if (status === 'loading') return app.replaceChildren(el('p.empty', {}, '載入中…'));

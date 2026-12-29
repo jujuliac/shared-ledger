@@ -434,6 +434,7 @@ button.field:active:not(:disabled) { transform: none; background: rgba(255, 255,
 /* The light pill slides to the chosen side */
 .segment::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px); border-radius: 999px; background: rgba(255, 255, 255, 0.16); transition: transform 0.4s var(--spring); }
 .segment.sides { margin: 4px 0 10px; }
+.segment.sides::before { transform: translateX(calc(100% + 4px)); }
 .segment[data-on="mine"]::before { transform: translateX(calc(100% + 4px)); }
 .donut { position: relative; height: 280px; margin: 8px 0 16px; }
 .donut svg { display: block; width: 202px; height: 202px; position: absolute; left: calc(50% - 101px); top: 39px; }

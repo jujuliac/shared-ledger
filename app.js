@@ -590,7 +590,7 @@ const figureTile = (key, label, cents) =>
 
 // Julia's own entries, on their own page (personal.html); Erik has no such tab
 const personalSwitch = () => (state.me !== 'julia' ? '' : `
-      <div class="segment sides"><button class="on" aria-pressed="true">共用</button><button data-action="personal" aria-pressed="false">個人</button></div>`);
+      <div class="segment sides"><button data-action="personal" aria-pressed="false">個人</button><button class="on" aria-pressed="true">共用</button></div>`);
 
 // 本月 or the whole ledger; a trip starts whole, the household by month
 const wholeTotals = () => state.whole ?? isTrip(currentLedger());
