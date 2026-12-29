@@ -7,6 +7,7 @@ import { glyph, openEntry } from '../ledger-backup-viewer/entry.js';
 import { el, ledgerScreens } from '../ledger-backup-viewer/screens.js';
 import { openDatabase } from '../ledger-backup-viewer/sqlite.js';
 import { allEntries, choices, exportFile, money, readLedger } from '../ledger-backup-viewer/ledger.js';
+import { sideSwipe, sideSwitch } from '../ledger-backup-viewer/tabbar.js';
 
 const SUPABASE_URL = 'https://ojxlckjjncukyoafvwgv.supabase.co';
 const PUBLISHABLE_KEY = 'sb_publishable_ptXYLFx_DGtLseHgZKum3w_sk0-2YoW';
@@ -28,12 +29,24 @@ let form = stored(FORM, null), ledger = null;
 let savedAt = null; // when the ledger on screen was uploaded
 let waiting = []; // in the cloud
 let outbox = stored(OUTBOX, []); // only in this browser so far
-let offline = false, sending = null;
+let offline = false, sending = null, loaded = sample;
 
+let about = null; // the shared ledger, for 首頁: who owes whom, this month's trip
+
+const toShared = () => location.replace(home);
 const screens = ledgerScreens({
-  record: p => record(p), redraw: () => draw(),
+  record: p => record(p), redraw: () => draw(), locked: () => say('以前的帳要在 App 裡改'),
   note: p => (outbox.some(o => o.id === p.id) ? '還沒送出' : '等 App 收'),
+  sides: () => sideSwitch('personal', toShared), shared: () => about && { ...about, open: toShared },
+  settings: ({ group, option }) => [group('資料',
+    savedAt ? option('ui.refresh', 0x5cd6ff, '重新整理', `App 的帳本：${stamp(savedAt)} 更新`, async () => { await refresh(); say(offline ? '現在連不上網路' : '已更新'); }) : null,
+    option('ui.file', 0x5cd6ff, '用備份檔', 'App 打不開時，可以選一份備份檔來看', () => picker.click()))],
+  // The bar on the shared page opens the tab that was tapped
+  start: ['home', 'stats', 'settings'].find(tab => tab === location.hash.slice(1)) ?? 'list',
 });
+history.replaceState(null, '', location.pathname + location.search);
+sideSwipe(app, by => { if (by > 0 && screens.onList()) toShared(); });
+const stamp = text => { const d = new Date(text); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 let toastTimer;
 function say(text) {
@@ -65,6 +78,33 @@ async function loadLedger() {
   savedAt = data.saved_at;
 }
 
+// The balance over every shared ledger, and her share of this month's trips
+async function loadShared() {
+  const { data: me } = await db.rpc('shared_current_member');
+  if (!me) return;
+  const them = me === 'julia' ? 'erik' : 'julia', rows = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('shared_entries')
+      .select(`ledger_id, kind, date, twd_estimated, ${me}_paid_cents, ${me}_share_cents`).is('deleted_at', null).order('id').range(from, from + 999);
+    if (error) return;
+    rows.push(...data);
+    if (data.length < 1000) break;
+  }
+  const [{ data: ledgers }, { data: members }] = await Promise.all([
+    db.from('shared_ledgers').select('id, name, purpose'), db.from('shared_members').select('code, display_name')]);
+  const now = new Date(), month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, share = `${me}_share_cents`;
+  const trips = (ledgers ?? []).filter(l => l.purpose === 'trip');
+  const spent = rows.filter(e => e.kind === 'expense' && e.date.startsWith(month) && e[share] > 0 && trips.some(t => t.id === e.ledger_id));
+  about = {
+    cents: rows.reduce((sum, e) => sum + e[`${me}_paid_cents`] - e[share], 0), estimated: rows.some(e => e.twd_estimated),
+    partner: members?.find(m => m.code === them)?.display_name ?? '',
+    trip: spent.length ? {
+      name: trips.filter(t => spent.some(e => e.ledger_id === t.id)).map(t => t.name).join('、'),
+      cents: spent.reduce((sum, e) => sum + e[share], 0), estimated: spent.some(e => e.twd_estimated),
+    } : null,
+  };
+}
+
 function use(opened) {
   ledger = opened;
   form = choices(ledger);
@@ -74,6 +114,7 @@ function use(opened) {
 async function load() {
   if (!db) return;
   try { await loadLedger(); } catch (error) { console.warn(error); say('雲端的帳本讀不出來，還是可以先記帳。'); }
+  loadShared().then(() => { if (about) draw(); }, () => {});
   const { data, error } = await db.from(TABLE).select('id, entry').order('created_at');
   offline = !!error;
   if (data) waiting = data.map(fromRow);
@@ -101,6 +142,7 @@ function send() {
 
 async function refresh() {
   await load();
+  loaded = true;
   await send();
 }
 
@@ -117,49 +159,32 @@ async function openBackup() {
   if (!file) return;
   try {
     use(readLedger(openDatabase(await file.arrayBuffer())));
+    savedAt = null;
     draw();
-    say('分類和帳戶準備好了');
+    say('打開了這份備份');
   } catch (error) { say(error.message); }
 }
-
-const sides = () => el('.tabs', {},
-  el('button', { 'aria-pressed': 'true' }, '個人'),
-  el('button', { 'aria-pressed': 'false', onclick: () => location.replace(home) }, '共用'));
 
 function draw() {
   if (status === 'loading') return app.replaceChildren(el('p.empty', {}, '載入中…'));
   if (status === 'signedOut') {
-    return app.replaceChildren(sides(), el('p.empty', {}, '先到「共用」登入，個人帳才能存起來。'),
-      el('button.primary', { onclick: () => location.replace(home) }, '去登入'));
+    screens.hideBar();
+    return app.replaceChildren(sideSwitch('personal', toShared), el('p.empty', {}, '先到「共用」登入，個人帳才能存起來。'),
+      el('button.primary', { onclick: toShared }, '去登入'));
   }
   // One the app has taken in shows once, from the uploaded ledger
-  const entries = allEntries(ledger, everything(), form);
-  const when = savedAt && new Date(savedAt);
-  app.replaceChildren(...[
-    sides(),
-    when ? el('.source', {}, el('span', {}, `App 的帳本：${when.getMonth() + 1}/${when.getDate()} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')} 更新`),
-      el('button.link', { onclick: refresh }, '重新整理')) : null,
+  app.replaceChildren(...screens.body(ledger, allEntries(ledger, everything(), form), [
     outbox.length ? el('.card.notice', {},
       el('.line', {}, el('p', {}, `${outbox.length} 筆還沒送出`), el('button.small', { onclick: refresh }, '再試一次')),
       el('p.note', {}, '已經存在這支手機上，連上網路後會自動送出。')) : null,
     offline && !outbox.length ? el('p.note', {}, '現在連不上網路，看到的可能不是最新的。') : null,
-    ...(ledger ? screens.body(ledger, entries) : withoutLedger(entries)),
-    form ? addButton() : null,
-  ].filter(Boolean));
-}
-
-// Before the app has uploaded anything (or with that switched off)
-function withoutLedger(entries) {
-  return [
-    el('h1', {}, '個人'),
-    el('p.lead', {}, '這裡記的帳只有你看得到，下次打開 App 會自動收進去。'),
-    el('p.note', {}, '打開一次 App，以前的帳就會出現在這裡。'),
-    form ? null : el('.card.notice', {},
+    // Before the app has uploaded anything (or with that switched off)
+    ledger ? null : el('p.note', {}, loaded ? '打開一次 App，以前的帳就會出現在這裡。' : '載入帳本中…'),
+    form || !loaded ? null : el('.card.notice', {},
       el('p', {}, 'App 打不開的話，先選一次備份檔'),
       el('p.note', {}, '這樣才有你的分類和帳戶可以選。檔案在「檔案」App 的 iCloud Drive，檔名是「Ledger」開頭；它只在這支手機上讀，不會上傳。'),
       el('button.primary', { onclick: () => picker.click() }, '選擇備份檔')),
-    ...(entries.length ? screens.days(entries) : []),
-  ];
+  ]), ...(form ? [addButton()] : []));
 }
 
 function addButton() {
@@ -177,7 +202,7 @@ function record(editing = null) {
     if (main && !main.children.includes(p.category[1])) main.children.push(p.category[1]);
   }
   openEntry(editing, {
-    form: names, entries: allEntries(ledger, everything(), form),
+    day: screens.day(), form: names, entries: allEntries(ledger, everything(), form),
     save: (entry, isNew) => {
       // Already in the cloud: changed there, and only if the app hasn't taken it
       if (!isNew && !outbox.some(o => o.id === entry.id)) { change(entry); return true; }
@@ -255,7 +280,7 @@ if (sample) {
     draw();
     if (status === 'ready') await refresh();
   } catch {
-    offline = true;
+    offline = loaded = true;
     draw();
   }
   document.addEventListener('visibilitychange', () => {

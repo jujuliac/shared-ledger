@@ -478,7 +478,7 @@ new MutationObserver(placeTopFade).observe(app, { childList: true });
 document.addEventListener('touchstart', () => {}, { passive: true });
 
 function render() {
-  if (state.status === 'loading') { app.innerHTML = '<p class="empty">載入中…</p>'; return; }
+  if (state.status === 'loading') { app.innerHTML = `${personalSwitch() && `<div class="sticky month-top">${personalSwitch()}</div>`}<p class="empty">載入中…</p>`; return; }
   if (state.status === 'signedOut') {
     app.innerHTML = `
       <section class="login">
@@ -590,7 +590,26 @@ const figureTile = (key, label, cents) =>
 
 // Julia's own entries, on their own page (personal.html); Erik has no such tab
 const personalSwitch = () => (state.me !== 'julia' ? '' : `
-      <div class="segment sides"><button data-action="personal" aria-pressed="false">個人</button><button class="on" aria-pressed="true">共用</button></div>`);
+      <div class="sides"><button data-action="personal" aria-pressed="false">個人</button><button aria-pressed="true">共用</button></div>`);
+const toPersonal = (tab = 'list') => location.replace(`personal.html${sample ? '?sample' : ''}#${tab}`);
+
+// The app's bottom bar, for her only; this page is its 明細, the rest are on
+// personal.html
+let showTabs = null;
+async function loadTabs() {
+  if (state.me !== 'julia' || showTabs) return;
+  try {
+    const { tabBar, sideSwipe } = await import('../ledger-backup-viewer/tabbar.js');
+    showTabs = tabBar(tab => {
+      haptic();
+      if (tab !== 'list') toPersonal(tab);
+      else if (state.view === 'list') scrollTo({ top: 0, behavior: 'smooth' });
+      else history.go(state.view === 'category' ? -2 : -1);
+    });
+    sideSwipe(app, by => { if (by < 0 && state.view === 'list') toPersonal(); }, () => !!openSwipe);
+    showTabs(['signedOut', 'notMember'].includes(state.status) ? null : 'list');
+  } catch { /* offline: the switch at the top still works */ }
+}
 
 // 本月 or the whole ledger; a trip starts whole, the household by month
 const wholeTotals = () => state.whole ?? isTrip(currentLedger());
@@ -2048,11 +2067,12 @@ document.addEventListener('click', async event => {
     case 'signOut':
       if (sample) { location.href = location.pathname; break; }
       await db.auth.signOut();
+      showTabs?.(null);
       state.status = 'signedOut'; state.entries = []; state.allEntries = []; state.allRows = []; render();
       break;
     case 'refresh': await refresh(); toast('已更新'); break;
     case 'menu': state.menuOpen = !state.menuOpen; render(); break;
-    case 'personal': location.replace(sample ? 'personal.html?sample' : 'personal.html'); break;
+    case 'personal': toPersonal(); break;
     case 'hideHint': remember('hideInstallHint'); render(); break;
     case 'prevMonth': changeMonth(-1); break;
     case 'nextMonth': changeMonth(1); break;
@@ -2215,15 +2235,16 @@ document.addEventListener('visibilitychange', () => {
 // ---------- Start ----------
 
 async function start(session) {
-  if (!session) { state.status = 'signedOut'; render(); return; }
+  if (!session) { state.status = 'signedOut'; showTabs?.(null); render(); return; }
   state.email = session.user?.email ?? null;
   const { data: me } = await db.rpc('shared_current_member');
   if (!me) { state.status = 'notMember'; render(); return; }
   state.me = me;
+  store('sharedMe', me);
   const { data: members } = await db.from('shared_members').select('code, display_name');
   for (const m of members ?? []) state.names[m.code] = m.display_name;
   state.status = 'ready';
-  await Promise.all([refresh(), loadMarket()]);
+  await Promise.all([refresh(), loadMarket(), loadTabs()]);
 }
 
 function sampleEntries() {
@@ -2278,7 +2299,10 @@ if (sample) {
   pickLedger();
   state.status = 'ready';
   render();
+  loadTabs();
 } else {
+  // Hers starts with the bar and the switch in place, not after the login's checked
+  if (stored('sharedMe') === 'julia') { state.me = 'julia'; loadTabs(); }
   render();
   const { data } = await db.auth.getSession();
   await start(data.session);
