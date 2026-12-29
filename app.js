@@ -534,6 +534,7 @@ function render() {
       ${isCurrent ? '' : `<button class="today-button" data-action="thisMonth" aria-label="今天">${glyph('undo-2')}</button>`}`;
   app.innerHTML = `
     <div class="sticky month-top">
+      ${personalSwitch()}
       <header class="header">
         ${head}
         ${whole ? '<div class="spacer"></div>' : ''}
@@ -586,6 +587,10 @@ function render() {
 
 const figureTile = (key, label, cents) =>
   `<div class="card tile"><div class="label">${label}</div><div class="value num" data-figure="${key}" data-cents="${cents}">${money(cents)}</div></div>`;
+
+// Julia's own entries, on their own page (personal.html); Erik has no such tab
+const personalSwitch = () => (state.me !== 'julia' ? '' : `
+      <div class="segment sides"><button class="on" aria-pressed="true">共用</button><button data-action="personal" aria-pressed="false">個人</button></div>`);
 
 // 本月 or the whole ledger; a trip starts whole, the household by month
 const wholeTotals = () => state.whole ?? isTrip(currentLedger());
@@ -2047,6 +2052,7 @@ document.addEventListener('click', async event => {
       break;
     case 'refresh': await refresh(); toast('已更新'); break;
     case 'menu': state.menuOpen = !state.menuOpen; render(); break;
+    case 'personal': location.replace(sample ? 'personal.html?sample' : 'personal.html'); break;
     case 'hideHint': remember('hideInstallHint'); render(); break;
     case 'prevMonth': changeMonth(-1); break;
     case 'nextMonth': changeMonth(1); break;
@@ -2261,8 +2267,9 @@ const SAMPLE_TOKYO = { id: 'sample-tokyo', name: '東京', purpose: 'trip', curr
 const SAMPLE_OSAKA = { id: 'sample-osaka', name: '2025大阪', purpose: 'trip', currency: 'JPY', cash_rate: 0.2241, card_rate: null, archived_at: '2025-08-16T04:00:00Z' };
 
 if (sample) {
-  state.me = 'erik';
-  state.email = 'erik@example.com';
+  // ?sample=julia shows her side
+  state.me = new URLSearchParams(location.search).get('sample') === 'julia' ? 'julia' : 'erik';
+  state.email = `${state.me}@example.com`;
   setLedgers([HOUSEHOLD_FALLBACK, SAMPLE_OSAKA, SAMPLE_TOKYO]);
   state.allRows = sampleEntries();
   state.allEntries = state.allRows.filter(e => !e.deleted_at);
