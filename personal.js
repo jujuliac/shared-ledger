@@ -7,6 +7,7 @@ import { glyph, openEntry } from '../ledger-backup-viewer/entry.js';
 import { el, ledgerScreens } from '../ledger-backup-viewer/screens.js';
 import { openDatabase } from '../ledger-backup-viewer/sqlite.js';
 import { allEntries, choices, exportFile, money, readLedger } from '../ledger-backup-viewer/ledger.js';
+import { forget, keep, kept } from '../ledger-backup-viewer/keep.js';
 import { sideSwipe, sideSwitch } from '../ledger-backup-viewer/tabbar.js';
 
 const SUPABASE_URL = 'https://ojxlckjjncukyoafvwgv.supabase.co';
@@ -15,6 +16,7 @@ const TABLE = 'shared_personal_inbox', LEDGER = 'shared_personal_ledger';
 // The backup page's own key: names picked up there work here too
 const FORM = 'ledger-backup.form';
 const OUTBOX = 'sharedPersonalOutbox';
+const KEPT_LEDGER = 'kept.ledger', KEPT_REST = 'kept.personal';
 
 const sample = new URLSearchParams(location.search).has('sample');
 const app = document.querySelector('#app'), toast = document.querySelector('#toast');
@@ -65,13 +67,18 @@ const fromRow = ({ id, entry: e }) => ({
   budget: e.budget, newCategory: e.newCategory, to: e.toAccount, quantity: e.quantity,
 });
 
-// The whole ledger, fetched only when the app has uploaded a newer one. It's
-// kept in memory only.
+// The whole ledger, fetched only when the app has uploaded a newer one. Kept
+// packed until the tab is closed, so coming back from 共用 shows it at once.
 async function loadLedger() {
   const { data: newest } = await db.from(LEDGER).select('saved_at').maybeSingle();
   if (!newest || newest.saved_at === savedAt) return;
   const { data } = await db.from(LEDGER).select('data, saved_at').maybeSingle();
   if (!data) return;
+  await unpack(data);
+  keep(KEPT_LEDGER, data);
+}
+
+async function unpack(data) {
   const packed = Uint8Array.from(atob(data.data), c => c.charCodeAt(0));
   const file = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
   use(readLedger(openDatabase(file)));
@@ -113,9 +120,13 @@ function use(opened) {
 
 async function load() {
   if (!db) return;
-  try { await loadLedger(); } catch (error) { console.warn(error); say('雲端的帳本讀不出來，還是可以先記帳。'); }
-  loadShared().then(() => { if (about) draw(); }, () => {});
-  const { data, error } = await db.from(TABLE).select('id, entry').order('created_at');
+  // All at once; each shows as it arrives
+  const [{ data, error }] = await Promise.all([
+    db.from(TABLE).select('id, entry').order('created_at'),
+    loadLedger().then(() => { loaded = true; drawIfChanged(); },
+      error => { console.warn(error); say('雲端的帳本讀不出來，還是可以先記帳。'); }),
+    loadShared().then(drawIfChanged, () => {}),
+  ]);
   offline = !!error;
   if (data) waiting = data.map(fromRow);
 }
@@ -136,7 +147,7 @@ function send() {
       remember(OUTBOX, outbox);
     }
     offline = false;
-  })().finally(() => { sending = null; draw(); });
+  })().finally(() => { sending = null; drawIfChanged(); });
   return sending;
 }
 
@@ -165,7 +176,15 @@ async function openBackup() {
   } catch (error) { say(error.message); }
 }
 
+// After fetching: a page that would look the same is left alone, so a tap or
+// a scroll under way isn't cut short by its buttons being replaced
+let drawn = '';
+const looks = () => JSON.stringify([status, savedAt, waiting, outbox, offline, loaded, about, !!form]);
+function drawIfChanged() { if (looks() !== drawn) draw(); }
+
 function draw() {
+  drawn = looks();
+  if (loaded && status === 'ready' && !sample) keep(KEPT_REST, { waiting, about });
   if (status === 'loading') return app.replaceChildren(el('p.empty', {}, '載入中…'));
   if (status === 'signedOut') {
     screens.hideBar();
@@ -251,7 +270,6 @@ async function drop(entry) {
 
 // ---------- Start ----------
 
-draw();
 if (sample) {
   // Made-up names, nothing sent
   form = {
@@ -268,6 +286,11 @@ if (sample) {
   // needs the network, which may be slow or gone
   const hasLogin = () => { try { return !!localStorage.getItem('sb-ojxlckjjncukyoafvwgv-auth-token'); } catch { return false; } };
   status = hasLogin() ? 'ready' : 'signedOut';
+  if (status === 'ready') {
+    const last = kept(KEPT_LEDGER), rest = kept(KEPT_REST);
+    if (last) try { await unpack(last); loaded = true; } catch { savedAt = null; }
+    if (rest) ({ waiting, about } = rest);
+  } else forget();
   draw();
   try {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
@@ -277,7 +300,8 @@ if (sample) {
     await db.auth.getSession();
     // The library drops a login the server refused, and keeps it when offline
     status = hasLogin() ? 'ready' : 'signedOut';
-    draw();
+    if (status === 'signedOut') { ledger = null; forget(); }
+    drawIfChanged();
     if (status === 'ready') await refresh();
   } catch {
     offline = loaded = true;

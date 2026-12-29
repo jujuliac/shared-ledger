@@ -17,11 +17,23 @@
   <link rel="stylesheet" href="../ledger-backup-viewer/style.css">
   <link rel="stylesheet" href="../ledger-backup-viewer/tabbar.css">
   <link rel="stylesheet" href="../ledger-backup-viewer/entry.css">
+  <!-- Fetched together instead of one after another -->
+  <link rel="modulepreload" href="../ledger-backup-viewer/entry.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/screens.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/sqlite.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/ledger.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/tabbar.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/keep.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/charts.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/dom.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/icons.js">
+  <link rel="modulepreload" href="../ledger-backup-viewer/calculator.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm">
 </head>
 <body>
   <main id="app"></main>
   <div id="sheet-root"></div>
   <div id="toast" role="status"></div>
-  <script type="module" src="personal.js?v=4"></script>
+  <script type="module" blocking="render" src="personal.js?v=5"></script>
 </body>
 </html>

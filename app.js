@@ -283,6 +283,23 @@ async function loadEntries() {
   state.allRows = all;
   state.allEntries = all.filter(e => !e.deleted_at);
   pickLedger();
+  keepRows();
+}
+
+// What was on screen last, for coming back from 個人 without a wait
+const KEPT = 'kept.shared';
+function keepRows() {
+  try { sessionStorage.setItem(KEPT, JSON.stringify({ me: state.me, email: state.email, names: state.names, ledgers: state.ledgers, allRows: state.allRows, market: state.market })); }
+  catch { forgetRows(); }
+}
+function forgetRows() { try { sessionStorage.clear(); } catch { /* private mode */ } }
+function showKept() {
+  let last = null;
+  try { last = JSON.parse(sessionStorage.getItem(KEPT)); } catch { /* start afresh */ }
+  if (!last?.me) return false;
+  Object.assign(state, last, { status: 'ready', allEntries: last.allRows.filter(e => !e.deleted_at) });
+  pickLedger();
+  return true;
 }
 
 function setLedgers(list) {
@@ -315,14 +332,21 @@ async function loadMarket() {
 const marketText = code => (state.market[code] ? state.market[code].toFixed(4) : null);
 
 async function refresh() {
+  // The same records again leave the page alone, so a tap or a scroll under
+  // way isn't cut short by its buttons being replaced
+  const looks = () => JSON.stringify([state.status, state.offline, state.names, state.ledgers, state.allRows]);
+  const before = looks();
   try {
     await loadEntries();
     state.offline = false;
   } catch {
     state.offline = true;
   }
+  if (firstShown && looks() === before) return;
+  firstShown = true;
   render();
 }
+let firstShown = false;
 
 async function saveRow(row, isNew) {
   if (sample) {
@@ -2067,6 +2091,7 @@ document.addEventListener('click', async event => {
     case 'signOut':
       if (sample) { location.href = location.pathname; break; }
       await db.auth.signOut();
+      forgetRows();
       showTabs?.(null);
       state.status = 'signedOut'; state.entries = []; state.allEntries = []; state.allRows = []; render();
       break;
@@ -2235,13 +2260,17 @@ document.addEventListener('visibilitychange', () => {
 // ---------- Start ----------
 
 async function start(session) {
-  if (!session) { state.status = 'signedOut'; showTabs?.(null); render(); return; }
+  if (!session) { state.status = 'signedOut'; forgetRows(); showTabs?.(null); render(); return; }
   state.email = session.user?.email ?? null;
-  const { data: me } = await db.rpc('shared_current_member');
-  if (!me) { state.status = 'notMember'; render(); return; }
+  const [{ data: me, error }, { data: members }] = await Promise.all([
+    db.rpc('shared_current_member'), db.from('shared_members').select('code, display_name')]);
+  if (!me) {
+    // Offline with the last records on screen: they stay
+    if (error && state.status === 'ready') { state.offline = true; render(); return; }
+    state.status = 'notMember'; forgetRows(); render(); return;
+  }
   state.me = me;
   store('sharedMe', me);
-  const { data: members } = await db.from('shared_members').select('code, display_name');
   for (const m of members ?? []) state.names[m.code] = m.display_name;
   state.status = 'ready';
   await Promise.all([refresh(), loadMarket(), loadTabs()]);
@@ -2303,11 +2332,12 @@ if (sample) {
 } else {
   // Hers starts with the bar and the switch in place, not after the login's checked
   if (stored('sharedMe') === 'julia') { state.me = 'julia'; loadTabs(); }
+  if (showKept()) firstShown = true;
   render();
   const { data } = await db.auth.getSession();
   await start(data.session);
   db.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_IN' && state.status !== 'ready') start(session);
-    if (event === 'SIGNED_OUT') { state.status = 'signedOut'; render(); }
+    if (event === 'SIGNED_OUT') { forgetRows(); state.status = 'signedOut'; render(); }
   });
 }
