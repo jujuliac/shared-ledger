@@ -1,14 +1,16 @@
-// 個人: personal entries written here while the app can't be opened. They wait
+// 個人: Julia's own ledger, as the app last uploaded it (shared_personal_ledger,
+// to look at only), and new entries written here. Those wait
 // in shared_personal_inbox, which only the login that wrote them can read, and
 // the app takes them in (and deletes them there) the next time it's opened.
 // Each is kept in this browser first and sent after, so none is lost offline.
-import { glyph, icon, openEntry, tint } from '../ledger-backup-viewer/entry.js';
+import { glyph, openEntry } from '../ledger-backup-viewer/entry.js';
+import { el, ledgerScreens } from '../ledger-backup-viewer/screens.js';
 import { openDatabase } from '../ledger-backup-viewer/sqlite.js';
-import { allEntries, choices, exportFile, money, readLedger, totals } from '../ledger-backup-viewer/ledger.js';
+import { allEntries, choices, exportFile, money, readLedger } from '../ledger-backup-viewer/ledger.js';
 
 const SUPABASE_URL = 'https://ojxlckjjncukyoafvwgv.supabase.co';
 const PUBLISHABLE_KEY = 'sb_publishable_ptXYLFx_DGtLseHgZKum3w_sk0-2YoW';
-const TABLE = 'shared_personal_inbox';
+const TABLE = 'shared_personal_inbox', LEDGER = 'shared_personal_ledger';
 // The backup page's own key: names picked up there work here too
 const FORM = 'ledger-backup.form';
 const OUTBOX = 'sharedPersonalOutbox';
@@ -23,22 +25,15 @@ const remember = (key, value) => { try { localStorage.setItem(key, JSON.stringif
 let db = null;
 let status = 'loading'; // loading | signedOut | ready
 let form = stored(FORM, null), ledger = null;
+let savedAt = null; // when the ledger on screen was uploaded
 let waiting = []; // in the cloud
 let outbox = stored(OUTBOX, []); // only in this browser so far
 let offline = false, sending = null;
 
-function el(tag, attributes = {}, ...children) {
-  const [name, ...classes] = tag.split('.');
-  const node = document.createElement(name || 'div');
-  if (classes.length) node.className = classes.join(' ');
-  for (const [key, value] of Object.entries(attributes)) {
-    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-    else if (key in node) node[key] = value;
-    else node.setAttribute(key, value);
-  }
-  node.append(...children.flat().filter(c => c != null && c !== false));
-  return node;
-}
+const screens = ledgerScreens({
+  record: p => record(p), redraw: () => draw(),
+  note: p => (outbox.some(o => o.id === p.id) ? '還沒送出' : '等 App 收'),
+});
 
 let toastTimer;
 function say(text) {
@@ -57,8 +52,28 @@ const fromRow = ({ id, entry: e }) => ({
   budget: e.budget, newCategory: e.newCategory, to: e.toAccount, quantity: e.quantity,
 });
 
+// The whole ledger, fetched only when the app has uploaded a newer one. It's
+// kept in memory only.
+async function loadLedger() {
+  const { data: newest } = await db.from(LEDGER).select('saved_at').maybeSingle();
+  if (!newest || newest.saved_at === savedAt) return;
+  const { data } = await db.from(LEDGER).select('data, saved_at').maybeSingle();
+  if (!data) return;
+  const packed = Uint8Array.from(atob(data.data), c => c.charCodeAt(0));
+  const file = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+  use(readLedger(openDatabase(file)));
+  savedAt = data.saved_at;
+}
+
+function use(opened) {
+  ledger = opened;
+  form = choices(ledger);
+  remember(FORM, form);
+}
+
 async function load() {
   if (!db) return;
+  try { await loadLedger(); } catch (error) { console.warn(error); say('雲端的帳本讀不出來，還是可以先記帳。'); }
   const { data, error } = await db.from(TABLE).select('id, entry').order('created_at');
   offline = !!error;
   if (data) waiting = data.map(fromRow);
@@ -101,9 +116,7 @@ async function openBackup() {
   picker.value = '';
   if (!file) return;
   try {
-    ledger = readLedger(openDatabase(await file.arrayBuffer()));
-    form = choices(ledger);
-    remember(FORM, form);
+    use(readLedger(openDatabase(await file.arrayBuffer())));
     draw();
     say('分類和帳戶準備好了');
   } catch (error) { say(error.message); }
@@ -119,54 +132,40 @@ function draw() {
     return app.replaceChildren(sides(), el('p.empty', {}, '先到「共用」登入，個人帳才能存起來。'),
       el('button.primary', { onclick: () => location.replace(home) }, '去登入'));
   }
-  const list = allEntries(null, everything(), form);
+  // One the app has taken in shows once, from the uploaded ledger
+  const entries = allEntries(ledger, everything(), form);
+  const when = savedAt && new Date(savedAt);
   app.replaceChildren(...[
     sides(),
-    el('h1', {}, '個人'),
-    el('p.lead', {}, '這裡記的帳只有你看得到，下次打開 App 會自動收進去。'),
-    form ? null : el('.card.notice', {},
-      el('p', {}, '第一次用，先選一次備份檔'),
-      el('p.note', {}, '這樣才有你的分類和帳戶可以選。檔案在「檔案」App 的 iCloud 雲碟，檔名是「Ledger」開頭；它只在這支手機上讀，不會上傳。'),
-      el('button.primary', { onclick: () => picker.click() }, '選擇備份檔')),
+    when ? el('.source', {}, el('span', {}, `App 的帳本：${when.getMonth() + 1}/${when.getDate()} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')} 更新`),
+      el('button.link', { onclick: refresh }, '重新整理')) : null,
     outbox.length ? el('.card.notice', {},
       el('.line', {}, el('p', {}, `${outbox.length} 筆還沒送出`), el('button.small', { onclick: refresh }, '再試一次')),
       el('p.note', {}, '已經存在這支手機上，連上網路後會自動送出。')) : null,
     offline && !outbox.length ? el('p.note', {}, '現在連不上網路，看到的可能不是最新的。') : null,
-    ...(list.length ? days(list) : form ? [el('p.empty', {}, '沒有等著收進 App 的帳')] : []),
-    form ? el('p.note', {}, el('button.link', { onclick: () => picker.click() }, '更新分類和帳戶'), ' · ',
-      el('a.link', { href: '../ledger-backup-viewer/' }, '查以前的帳')) : null,
+    ...(ledger ? screens.body(ledger, entries) : withoutLedger(entries)),
     form ? addButton() : null,
   ].filter(Boolean));
+}
+
+// Before the app has uploaded anything (or with that switched off)
+function withoutLedger(entries) {
+  return [
+    el('h1', {}, '個人'),
+    el('p.lead', {}, '這裡記的帳只有你看得到，下次打開 App 會自動收進去。'),
+    el('p.note', {}, '打開一次 App，以前的帳就會出現在這裡。'),
+    form ? null : el('.card.notice', {},
+      el('p', {}, 'App 打不開的話，先選一次備份檔'),
+      el('p.note', {}, '這樣才有你的分類和帳戶可以選。檔案在「檔案」App 的 iCloud Drive，檔名是「Ledger」開頭；它只在這支手機上讀，不會上傳。'),
+      el('button.primary', { onclick: () => picker.click() }, '選擇備份檔')),
+    ...(entries.length ? screens.days(entries) : []),
+  ];
 }
 
 function addButton() {
   const button = el('button.add', { 'aria-label': '記一筆', onclick: () => record() });
   button.innerHTML = glyph('ui.+');
   return button;
-}
-
-function days(entries) {
-  const groups = new Map();
-  for (const e of entries) groups.set(e.date.toDateString(), [...(groups.get(e.date.toDateString()) ?? []), e]);
-  return [...groups.values()].map(day => {
-    const date = day[0].date;
-    return el('section', {},
-      el('.day', {}, el('span', {}, `${date.getMonth() + 1}/${date.getDate()} 週${'日一二三四五六'[date.getDay()]}`),
-        el('span', {}, `支出 ${money(totals(day).expense)}`)),
-      el('.card', {}, day.map(row)));
-  });
-}
-
-function row(entry) {
-  const sign = entry.amountCents < 0 ? '' : { expense: '−', income: '+', investment: '' }[entry.kind];
-  const mark = el('span');
-  mark.innerHTML = icon(entry.symbol, entry.colorHex);
-  tint(mark);
-  const unsent = outbox.some(o => o.id === entry.pending.id);
-  return el('button.row', { onclick: () => record(entry.pending) }, mark,
-    el('span.what', {}, el('b', {}, entry.name || entry.leaf),
-      el('small', {}, [entry.name && entry.name !== entry.leaf ? entry.leaf : entry.main, unsent ? '還沒送出' : null].filter(Boolean).join(' · '))),
-    el(`span.amount${entry.kind === 'income' ? '.plus' : ''}`, {}, sign + money(entry.amountCents)));
 }
 
 // ---------- Writing ----------
