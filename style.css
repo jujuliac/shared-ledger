@@ -612,3 +612,20 @@ button.currency-pill .glyph { width: 11px; height: 11px; }
 .roll-ch { position: relative; display: inline-block; }
 .roll-ch > span { display: inline-block; }
 .roll-ch > .out { position: absolute; left: 0; top: 0; }
+
+:lang(en) .header { gap: 4px; }
+:lang(en) .header > div:first-child { flex: 0 1 auto; min-width: 0; }
+:lang(en) .header .month { font-size: 30px; white-space: normal; overflow-wrap: anywhere; }
+:lang(en) .header .pill button { width: 34px; }
+:lang(en) .tile .label { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+:lang(en) .line { white-space: normal; flex-wrap: wrap; }
+:lang(en) .line .what { overflow: visible; overflow-wrap: anywhere; }
+:lang(en) .entry .row-title { width: 100px; font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+:lang(en) .entry .form-row .prompt, :lang(en) .entry .form-row .picked { min-width: 0; overflow-wrap: anywhere; }
+:lang(en) .entry .form-row .prompt .glyph, :lang(en) .entry .form-row .picked .icon { flex: none; }
+:lang(en) .cells.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:lang(en) .cells.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:lang(en) .cell { min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: 8px; }
+:lang(en) .primary { padding: 10px 12px; }
+:lang(en) .field > .name { max-width: 45%; }
+:lang(en) .topbar h1 { min-width: 0; overflow-wrap: anywhere; }

@@ -1,3 +1,4 @@
+import { tr, followPhone } from "../ledger-backup-viewer/lang.js";
 // 個人: Julia's own ledger, as the app last uploaded it (shared_personal_ledger,
 // to look at only), and new entries written here. Those wait
 // in shared_personal_inbox, which only the login that wrote them can read, and
@@ -9,6 +10,8 @@ import { openDatabase } from '../ledger-backup-viewer/sqlite.js';
 import { allEntries, choices, exportFile, money, readLedger } from '../ledger-backup-viewer/ledger.js';
 import { forget, keep, kept } from '../ledger-backup-viewer/keep.js';
 import { sideSwipe, sideSwitch } from '../ledger-backup-viewer/tabbar.js';
+
+followPhone();
 
 const SUPABASE_URL = 'https://ojxlckjjncukyoafvwgv.supabase.co';
 const PUBLISHABLE_KEY = 'sb_publishable_ptXYLFx_DGtLseHgZKum3w_sk0-2YoW';
@@ -37,12 +40,12 @@ let about = null; // the shared ledger, for 首頁: who owes whom, this month's 
 
 const toShared = () => location.replace(home);
 const screens = ledgerScreens({
-  record: p => record(p), redraw: () => draw(), locked: () => say('以前的帳要在 App 裡改'),
-  note: p => (outbox.some(o => o.id === p.id) ? '還沒送出' : '等 App 收'),
+  record: p => record(p), redraw: () => draw(), locked: () => say(tr`以前的帳要在 App 裡改`),
+  note: p => (outbox.some(o => o.id === p.id) ? tr`還沒送出` : tr`等 App 收`),
   sides: () => sideSwitch('personal', toShared), shared: () => about && { ...about, open: toShared },
-  settings: ({ group, option }) => [group('資料',
-    savedAt ? option('ui.refresh', 0x5cd6ff, '重新整理', `App 的帳本：${stamp(savedAt)} 更新`, async () => { await refresh(); say(offline ? '現在連不上網路' : '已更新'); }) : null,
-    option('ui.file', 0x5cd6ff, '用備份檔', 'App 打不開時，可以選一份備份檔來看', () => picker.click()))],
+  settings: ({ group, option }) => [group(tr`資料`,
+    savedAt ? option('ui.refresh', 0x5cd6ff, tr`重新整理`, tr`App 的帳本：${stamp(savedAt)} 更新`, async () => { await refresh(); say(offline ? tr`現在連不上網路` : tr`已更新`); }) : null,
+    option('ui.file', 0x5cd6ff, tr`用備份檔`, tr`App 打不開時，可以選一份備份檔來看`, () => picker.click()))],
   // The bar on the shared page opens the tab that was tapped
   start: ['home', 'stats', 'settings'].find(tab => tab === location.hash.slice(1)) ?? 'list',
 });
@@ -106,7 +109,7 @@ async function loadShared() {
     cents: rows.reduce((sum, e) => sum + e[`${me}_paid_cents`] - e[share], 0), estimated: rows.some(e => e.twd_estimated),
     partner: members?.find(m => m.code === them)?.display_name ?? '',
     trip: spent.length ? {
-      name: trips.filter(t => spent.some(e => e.ledger_id === t.id)).map(t => t.name).join('、'),
+      name: trips.filter(t => spent.some(e => e.ledger_id === t.id)).map(t => t.name).join(tr`、`),
       cents: spent.reduce((sum, e) => sum + e[share], 0), estimated: spent.some(e => e.twd_estimated),
     } : null,
   };
@@ -124,7 +127,7 @@ async function load() {
   const [{ data, error }] = await Promise.all([
     db.from(TABLE).select('id, entry').order('created_at'),
     loadLedger().then(() => { loaded = true; drawIfChanged(); },
-      error => { console.warn(error); say('雲端的帳本讀不出來，還是可以先記帳。'); }),
+      error => { console.warn(error); say(tr`雲端的帳本讀不出來，還是可以先記帳。`); }),
     loadShared().then(drawIfChanged, () => {}),
   ]);
   offline = !!error;
@@ -172,7 +175,7 @@ async function openBackup() {
     use(readLedger(openDatabase(await file.arrayBuffer())));
     savedAt = null;
     draw();
-    say('打開了這份備份');
+    say(tr`打開了這份備份`);
   } catch (error) { say(error.message); }
 }
 
@@ -185,29 +188,29 @@ function drawIfChanged() { if (looks() !== drawn) draw(); }
 function draw() {
   drawn = looks();
   if (loaded && status === 'ready' && !sample) keep(KEPT_REST, { waiting, about });
-  if (status === 'loading') return app.replaceChildren(el('p.empty', {}, '載入中…'));
+  if (status === 'loading') return app.replaceChildren(el('p.empty', {}, tr`載入中…`));
   if (status === 'signedOut') {
     screens.hideBar();
-    return app.replaceChildren(sideSwitch('personal', toShared), el('p.empty', {}, '先到「共用」登入，個人帳才能存起來。'),
-      el('button.primary', { onclick: toShared }, '去登入'));
+    return app.replaceChildren(sideSwitch('personal', toShared), el('p.empty', {}, tr`先到「共用」登入，個人帳才能存起來。`),
+      el('button.primary', { onclick: toShared }, tr`去登入`));
   }
   // One the app has taken in shows once, from the uploaded ledger
   app.replaceChildren(...screens.body(ledger, allEntries(ledger, everything(), form), [
     outbox.length ? el('.card.notice', {},
-      el('.line', {}, el('p', {}, `${outbox.length} 筆還沒送出`), el('button.small', { onclick: refresh }, '再試一次')),
-      el('p.note', {}, '已經存在這支手機上，連上網路後會自動送出。')) : null,
-    offline && !outbox.length ? el('p.note', {}, '現在連不上網路，看到的可能不是最新的。') : null,
+      el('.line', {}, el('p', {}, tr`${outbox.length} 筆還沒送出`), el('button.small', { onclick: refresh }, tr`再試一次`)),
+      el('p.note', {}, tr`已經存在這支手機上，連上網路後會自動送出。`)) : null,
+    offline && !outbox.length ? el('p.note', {}, tr`現在連不上網路，看到的可能不是最新的。`) : null,
     // Before the app has uploaded anything (or with that switched off)
-    ledger ? null : el('p.note', {}, loaded ? '打開一次 App，以前的帳就會出現在這裡。' : '載入帳本中…'),
+    ledger ? null : el('p.note', {}, loaded ? tr`打開一次 App，以前的帳就會出現在這裡。` : tr`載入帳本中…`),
     form || !loaded ? null : el('.card.notice', {},
-      el('p', {}, 'App 打不開的話，先選一次備份檔'),
-      el('p.note', {}, '這樣才有你的分類和帳戶可以選。檔案在「檔案」App 的 iCloud Drive，檔名是「Ledger」開頭；它只在這支手機上讀，不會上傳。'),
-      el('button.primary', { onclick: () => picker.click() }, '選擇備份檔')),
+      el('p', {}, tr`App 打不開的話，先選一次備份檔`),
+      el('p.note', {}, tr`這樣才有你的分類和帳戶可以選。檔案在「檔案」App 的 iCloud Drive，檔名是「Ledger」開頭；它只在這支手機上讀，不會上傳。`),
+      el('button.primary', { onclick: () => picker.click() }, tr`選擇備份檔`)),
   ]), ...(form ? [addButton()] : []));
 }
 
 function addButton() {
-  const button = el('button.add', { 'aria-label': '記一筆', onclick: () => record() });
+  const button = el('button.add', { 'aria-label': tr`記一筆`, onclick: () => record() });
   button.innerHTML = glyph('ui.+');
   return button;
 }
@@ -226,11 +229,11 @@ function record(editing = null) {
       // Already in the cloud: changed there, and only if the app hasn't taken it
       if (!isNew && !outbox.some(o => o.id === entry.id)) { change(entry); return true; }
       const list = isNew ? [...outbox, entry] : outbox.map(o => (o.id === entry.id ? entry : o));
-      if (!remember(OUTBOX, list)) { say('存不進瀏覽器，這筆沒有記下來。請關掉私密瀏覽再試。'); return false; }
+      if (!remember(OUTBOX, list)) { say(tr`存不進瀏覽器，這筆沒有記下來。請關掉私密瀏覽再試。`); return false; }
       outbox = list;
       navigator.storage?.persist?.();
       draw();
-      say(isNew ? `已記 ${entry.name || entry.to || entry.category[1]} ${money(entry.amountCents)}` : '已更新');
+      say(isNew ? tr`已記 ${entry.name || entry.to || entry.category[1]} ${money(entry.amountCents)}` : tr`已更新`);
       send();
       return true;
     },
@@ -238,17 +241,17 @@ function record(editing = null) {
   });
 }
 
-const TAKEN = '這筆已經收進 App 了，請在 App 裡改。';
+const TAKEN = tr`這筆已經收進 App 了，請在 App 裡改。`;
 
 async function change(entry) {
   if (db) {
     const { data, error } = await db.from(TABLE).update({ entry: toRow(entry).entry }).eq('id', entry.id).select('id');
-    if (error) return say('沒有改到，請連上網路再試一次。');
+    if (error) return say(tr`沒有改到，請連上網路再試一次。`);
     if (!data.length) { say(TAKEN); return refresh(); }
   }
   waiting = waiting.map(p => (p.id === entry.id ? entry : p));
   draw();
-  say('已更新');
+  say(tr`已更新`);
 }
 
 async function drop(entry) {
@@ -260,12 +263,12 @@ async function drop(entry) {
   }
   if (db && waiting.some(p => p.id === entry.id)) {
     const { data, error } = await db.from(TABLE).delete().eq('id', entry.id).select('id');
-    if (error) { draw(); return say('沒有刪掉，請連上網路再試一次。'); }
+    if (error) { draw(); return say(tr`沒有刪掉，請連上網路再試一次。`); }
     if (!data.length) { say(TAKEN); return refresh(); }
   }
   waiting = waiting.filter(p => p.id !== entry.id);
   draw();
-  say('已刪除');
+  say(tr`已刪除`);
 }
 
 // ---------- Start ----------

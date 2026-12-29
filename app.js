@@ -1,3 +1,4 @@
+import { tr, monthName, WEEKDAYS, followPhone } from "../ledger-backup-viewer/lang.js";
 // 共用支出, the web version for Erik. Reads and writes the same Supabase
 // tables as Julia's iOS app (Ledger/SharedLedger in ledger-ios); the rules
 // for splitting and balances are the same as SharedModels.swift there.
@@ -12,7 +13,7 @@ const HOUSEHOLD = '5a1f0c3e-0000-4000-8000-000000000001';
 const HOUSEHOLD_FALLBACK = { id: HOUSEHOLD, name: '共同生活費', purpose: 'household', currency: 'TWD', cash_rate: null, card_rate: null, archived_at: null };
 // How a trip expense was paid (SharedPayment in the app): cash is at the
 // trip's cash rate and final; card and Suica are guesses until the bill
-const PAYMENTS = { card: { title: '刷卡', icon: 'credit-card' }, cash: { title: '現金', icon: 'banknote' }, suica: { title: 'Suica', icon: 'nfc' } };
+const PAYMENTS = { card: { title: tr`刷卡`, icon: 'credit-card' }, cash: { title: tr`現金`, icon: 'banknote' }, suica: { title: tr`Suica`, icon: 'nfc' } };
 const TRIP_CURRENCIES = ['JPY', 'KRW', 'USD', 'EUR', 'THB', 'HKD'];
 // Days follow wherever the phone is, as in the app: in Japan a 00:30 record
 // is that day's, not Taipei's day before (Julia, 2026-11-20)
@@ -24,17 +25,17 @@ const db = sample ? null : createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
 });
 
 const CATEGORIES = {
-  dining: { title: '餐飲', icon: 'utensils', color: '#FF9F43', subs: ['晚餐', '午餐', '早餐', '飲料', '點心', '宵夜'] },
-  grocery: { title: '食材日用', icon: 'shopping-cart', color: '#6FD6A8', subs: ['家用品', 'PX', '市場', '食品'] },
-  bill: { title: '帳單', icon: 'receipt', color: '#C9CDDB', subs: ['網路', '電費', '水費', '瓦斯'] },
-  household: { title: '居家', icon: 'house', color: '#8FB2FF', subs: [] },
-  transport: { title: '交通', icon: 'tram-front', color: '#5CD6FF', subs: ['Taxi', '停車', '高鐵'] },
-  entertainment: { title: '娛樂', icon: 'gamepad-2', color: '#F78CFF', subs: [] },
-  shopping: { title: '購物', icon: 'shopping-bag', color: '#B69CFF', subs: [] },
-  other: { title: '其他', icon: 'ellipsis', color: '#8D93A6', subs: [] },
-  lodging: { title: '住宿', icon: 'bed-double', color: '#7FD8C9', subs: ['飯店', '民宿'] },
-  transfer: { title: '結清', icon: 'arrow-left-right', color: '#C8F55A', subs: [] },
-  income: { title: '收入', icon: 'banknote', color: '#C8F55A', subs: [] },
+  dining: { title: tr`餐飲`, icon: 'utensils', color: '#FF9F43', subs: ['晚餐', '午餐', '早餐', '飲料', '點心', '宵夜'] },
+  grocery: { title: tr`食材日用`, icon: 'shopping-cart', color: '#6FD6A8', subs: ['家用品', 'PX', '市場', '食品'] },
+  bill: { title: tr`帳單`, icon: 'receipt', color: '#C9CDDB', subs: ['網路', '電費', '水費', '瓦斯'] },
+  household: { title: tr`居家`, icon: 'house', color: '#8FB2FF', subs: [] },
+  transport: { title: tr`交通`, icon: 'tram-front', color: '#5CD6FF', subs: ['Taxi', '停車', '高鐵'] },
+  entertainment: { title: tr`娛樂`, icon: 'gamepad-2', color: '#F78CFF', subs: [] },
+  shopping: { title: tr`購物`, icon: 'shopping-bag', color: '#B69CFF', subs: [] },
+  other: { title: tr`其他`, icon: 'ellipsis', color: '#8D93A6', subs: [] },
+  lodging: { title: tr`住宿`, icon: 'bed-double', color: '#7FD8C9', subs: ['飯店', '民宿'] },
+  transfer: { title: tr`結清`, icon: 'arrow-left-right', color: '#C8F55A', subs: [] },
+  income: { title: tr`收入`, icon: 'banknote', color: '#C8F55A', subs: [] },
 };
 const PICKABLE = ['dining', 'grocery', 'bill', 'household', 'transport', 'entertainment', 'shopping', 'other'];
 // A trip has 住宿 and no 帳單 or 居家
@@ -111,9 +112,9 @@ function dayLabel(day) {
   const now = today();
   const [, m, d] = day.split('-').map(Number);
   const short = `${m}/${d}`;
-  if (day === now) return { word: '今天', short };
+  if (day === now) return { word: tr`今天`, short };
   const y = new Date(now + 'T00:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
-  if (day === y.toISOString().slice(0, 10)) return { word: '昨天', short };
+  if (day === y.toISOString().slice(0, 10)) return { word: tr`昨天`, short };
   return { word: null, short };
 }
 
@@ -132,7 +133,7 @@ const other = member => (member === 'julia' ? 'erik' : 'julia');
 const paid = (e, m) => (m === 'julia' ? e.julia_paid_cents : e.erik_paid_cents);
 const share = (e, m) => (m === 'julia' ? e.julia_share_cents : e.erik_share_cents);
 const partnerName = () => state.names[other(state.me)];
-const nameOf = m => (m === state.me ? '我' : state.names[m]);
+const nameOf = m => (m === state.me ? tr`我` : state.names[m]);
 
 // A trip record in its own currency keeps its amount and division there;
 // amount_cents and the four splits are always NT$ (SharedEntry in the app)
@@ -215,12 +216,12 @@ function marksOf(e) {
 function detailOf(e) {
   if (e.kind === 'settlement') {
     const payer = e.julia_paid_cents > 0 ? 'julia' : 'erik';
-    return payer === state.me ? `我付給 ${partnerName()}` : `${partnerName()} 付給我`;
+    return payer === state.me ? tr`我付給 ${partnerName()}` : tr`${partnerName()} 付給我`;
   }
-  if (e.kind === 'income') return '收入';
+  if (e.kind === 'income') return tr`收入`;
   const s = splitOf(e);
-  const payer = { me: '我付', partner: `${partnerName()} 付`, both: '各付一部分' }[s.payer];
-  const division = { equal: '平分', allMine: '全算我', allPartners: `全算 ${partnerName()}`, custom: '自訂' }[s.division];
+  const payer = { me: tr`我付`, partner: tr`${partnerName()} 付`, both: tr`各付一部分` }[s.payer];
+  const division = { equal: tr`平分`, allMine: tr`全算我`, allPartners: tr`全算 ${partnerName()}`, custom: tr`自訂` }[s.division];
   return `${payer} · ${division}`;
 }
 
@@ -444,10 +445,10 @@ function installHint() {
     <div class="card install">
       <span class="icon">${glyph('square-plus')}</span>
       <div class="main">
-        <div class="title">加到主畫面，用起來就像 App</div>
-        <div class="detail">點 Safari 的 ${glyph('share')} 分享 → 加入主畫面，之後從主畫面的圖示打開。</div>
+        <div class="title">${tr`加到主畫面，用起來就像 App`}</div>
+        <div class="detail">${tr`點 Safari 的 ${glyph('share')} 分享 → 加入主畫面，之後從主畫面的圖示打開。`}</div>
       </div>
-      <button class="text-button" data-action="hideHint" aria-label="不再顯示">${glyph('circle-x')}</button>
+      <button class="text-button" data-action="hideHint" aria-label="${tr`不再顯示`}">${glyph('circle-x')}</button>
     </div>`;
 }
 
@@ -502,16 +503,16 @@ new MutationObserver(placeTopFade).observe(app, { childList: true });
 document.addEventListener('touchstart', () => {}, { passive: true });
 
 function render() {
-  if (state.status === 'loading') { app.innerHTML = `${personalSwitch() && `<div class="sticky month-top">${personalSwitch()}</div>`}<p class="empty">載入中…</p>`; return; }
+  if (state.status === 'loading') { app.innerHTML = `${personalSwitch() && `<div class="sticky month-top">${personalSwitch()}</div>`}<p class="empty">${tr`載入中…`}</p>`; return; }
   if (state.status === 'signedOut') {
     app.innerHTML = `
       <section class="login">
         <img class="app-icon" src="icon-192.png" alt="">
-        <h1>共用支出</h1>
-        <p>用綁定共用帳的 Google 帳號登入。<br>登入一次之後會記住。</p>
-        ${!standalone && iOS ? '<p class="tertiary">先加到主畫面再登入：主畫面的 App 跟 Safari 分開記登入。</p>' : ''}
-        <button class="primary" data-action="google">用 Google 登入</button>
-        <button class="link" data-action="trySample">先用範例資料看看</button>
+        <h1>${tr`共用支出`}</h1>
+        <p>${tr`用綁定共用帳的 Google 帳號登入。`}<br>${tr`登入一次之後會記住。`}</p>
+        ${!standalone && iOS ? `<p class="tertiary">${tr`先加到主畫面再登入：主畫面的 App 跟 Safari 分開記登入。`}</p>` : ''}
+        <button class="primary" data-action="google">${tr`用 Google 登入`}</button>
+        <button class="link" data-action="trySample">${tr`先用範例資料看看`}</button>
         ${installHint()}
       </section>`;
     return;
@@ -519,9 +520,9 @@ function render() {
   if (state.status === 'notMember') {
     app.innerHTML = `
       <section class="login">
-        <h1>這個帳號沒有加入共用帳</h1>
+        <h1>${tr`這個帳號沒有加入共用帳`}</h1>
         <p>${escape(state.email ?? '')}</p>
-        <button class="link" data-action="signOut">換一個帳號登入</button>
+        <button class="link" data-action="signOut">${tr`換一個帳號登入`}</button>
       </section>`;
     return;
   }
@@ -547,34 +548,34 @@ function render() {
   const head = whole ? wholeTitle() : `
       <div>
         <div class="year">${year}</div>
-        <div class="month">${month}月</div>
+        <div class="month">${monthName(month)}</div>
       </div>
       <div class="spacer"></div>
       <div class="pill">
-        <button data-action="prevMonth" aria-label="上個月">${glyph('chevron-left')}</button>
+        <button data-action="prevMonth" aria-label="${tr`上個月`}">${glyph('chevron-left')}</button>
         <span class="sep"></span>
-        <button data-action="nextMonth" aria-label="下個月" ${isCurrent ? 'disabled' : ''}>${glyph('chevron-right')}</button>
+        <button data-action="nextMonth" aria-label="${tr`下個月`}" ${isCurrent ? 'disabled' : ''}>${glyph('chevron-right')}</button>
       </div>
-      ${isCurrent ? '' : `<button class="today-button" data-action="thisMonth" aria-label="今天">${glyph('undo-2')}</button>`}`;
+      ${isCurrent ? '' : `<button class="today-button" data-action="thisMonth" aria-label="${tr`今天`}">${glyph('undo-2')}</button>`}`;
   app.innerHTML = `
     <div class="sticky month-top">
       ${personalSwitch()}
       <header class="header">
         ${head}
         ${whole ? '<div class="spacer"></div>' : ''}
-        <button class="round" data-action="search" aria-label="${state.searching ? '關閉搜尋' : '搜尋'}">${glyph(state.searching ? 'x' : 'search')}</button>
-        <button class="round" data-action="stats" aria-label="共用分類">${glyph('chart-pie')}</button>
-        <button class="round" data-action="menu" aria-label="帳號" aria-expanded="${state.menuOpen}">${glyph('circle-user')}</button>
+        <button class="round" data-action="search" aria-label="${state.searching ? tr`關閉搜尋` : tr`搜尋`}">${glyph(state.searching ? 'x' : 'search')}</button>
+        <button class="round" data-action="stats" aria-label="${tr`共用分類`}">${glyph('chart-pie')}</button>
+        <button class="round" data-action="menu" aria-label="${tr`帳號`}" aria-expanded="${state.menuOpen}">${glyph('circle-user')}</button>
       </header>
-      ${state.searching ? `<input type="search" class="search-field" id="search" placeholder="搜尋子分類、備註或分類" value="${escape(state.query)}" enterkeyhint="search">` : ''}
+      ${state.searching ? `<input type="search" class="search-field" id="search" placeholder="${tr`搜尋子分類、備註或分類`}" value="${escape(state.query)}" enterkeyhint="search">` : ''}
 
       <div class="ledger-row">
-        <button class="ledger-name" data-action="ledgers" aria-label="帳本 ${escape(ledger.name)}，點一下切換">
-          ${glyph(trip ? 'plane' : 'house')}<span>${escape(ledger.name)}</span>${archived ? '<span class="archived">已封存</span>' : ''}${glyph('chevron-down')}
+        <button class="ledger-name" data-action="ledgers" aria-label="${tr`帳本 ${escape(ledger.name)}，點一下切換`}">
+          ${glyph(trip ? 'plane' : 'house')}<span>${escape(ledger.name)}</span>${archived ? `<span class="archived">${tr`已封存`}</span>` : ''}${glyph('chevron-down')}
         </button>
         <span class="spacer"></span>
-        <button class="scope" data-action="scope" aria-label="${whole ? (trip ? '全程' : '全部') : '本月'}，點一下切換">
-          ${whole ? (trip ? '全程' : '全部') : '本月'}${glyph('chevrons-up-down')}
+        <button class="scope" data-action="scope" aria-label="${tr`${whole ? (trip ? tr`全程` : tr`全部`) : tr`本月`}，點一下切換`}">
+          ${whole ? (trip ? tr`全程` : tr`全部`) : tr`本月`}${glyph('chevrons-up-down')}
         </button>
       </div>
 
@@ -582,8 +583,8 @@ function render() {
            month with the ledger row and who owes whom; the scope beside the
            ledger's name covers both totals -->
       <div class="tiles">
-        ${figureTile('total', '共用', spending.reduce((s, e) => s + e.amount_cents, 0))}
-        ${figureTile('mine', '我的份', spending.reduce((s, e) => s + share(e, state.me), 0))}
+        ${figureTile('total', tr`共用`, spending.reduce((s, e) => s + e.amount_cents, 0))}
+        ${figureTile('mine', tr`我的份`, spending.reduce((s, e) => s + share(e, state.me), 0))}
       </div>
       ${balanceLine()}
     </div>
@@ -597,12 +598,12 @@ function render() {
 
     <div class="month-body">${monthBody(whole, monthEntries)}</div>
 
-    <button class="fab ${archived ? 'blocked' : ''}" data-action="add" aria-label="${archived ? '已封存的帳本不能新增' : '新增共用支出'}">${glyph('plus')}</button>
+    <button class="fab ${archived ? 'blocked' : ''}" data-action="add" aria-label="${archived ? tr`已封存的帳本不能新增` : tr`新增共用支出`}">${glyph('plus')}</button>
     ${state.menuOpen ? `
       <div class="menu" role="menu">
         <div class="who">${escape(state.email ?? '')}</div>
-        <button data-action="refresh">重新整理${glyph('refresh-cw')}</button>
-        <button class="danger" data-action="signOut">登出${glyph('log-out')}</button>
+        <button data-action="refresh">${tr`重新整理${glyph('refresh-cw')}`}</button>
+        <button class="danger" data-action="signOut">${tr`登出${glyph('log-out')}`}</button>
       </div>` : ''}
 `;
   state.flashId = null;
@@ -614,7 +615,7 @@ const figureTile = (key, label, cents) =>
 
 // Julia's own entries, on their own page (personal.html); Erik has no such tab
 const personalSwitch = () => (state.me !== 'julia' ? '' : `
-      <div class="sides"><button data-action="personal" aria-pressed="false">個人</button><button aria-pressed="true">共用</button></div>`);
+      <div class="sides"><button data-action="personal" aria-pressed="false">${tr`個人`}</button><button aria-pressed="true">${tr`共用`}</button></div>`);
 const toPersonal = (tab = 'list') => location.replace(`personal.html${sample ? '?sample' : ''}#${tab}`);
 
 // The app's bottom bar, for her only; this page is its 明細, the rest are on
@@ -642,10 +643,10 @@ const wholeTotals = () => state.whole ?? isTrip(currentLedger());
 // under the totals, never red; it opens 結清
 function balanceLine() {
   const b = balance(), partner = partnerName(), estimated = estimatedCount();
-  const label = b > 0 ? `目前 ${partner} 欠你` : b < 0 ? `目前你欠 ${partner}` : '目前兩清';
-  return `<button class="line" data-action="settle" ${b === 0 ? 'disabled' : ''} aria-label="${escape(label)}${b ? ` ${money(Math.abs(b))}，點一下結清` : ''}">
-    <span>${escape(label)}</span>${b !== 0 ? `<span class="amount num">${estimated ? '約 ' : ''}${money(Math.abs(b))}</span>` : ''}
-    <span class="spacer"></span>${b !== 0 ? '<span class="hint">結清 ›</span>' : ''}
+  const label = b > 0 ? tr`目前 ${partner} 欠你` : b < 0 ? tr`目前你欠 ${partner}` : tr`目前兩清`;
+  return `<button class="line" data-action="settle" ${b === 0 ? 'disabled' : ''} aria-label="${b ? tr`${escape(label)} ${money(Math.abs(b))}，點一下結清` : escape(label)}">
+    <span>${escape(label)}</span>${b !== 0 ? `<span class="amount num">${estimated ? tr`約 ` : ''}${money(Math.abs(b))}</span>` : ''}
+    <span class="spacer"></span>${b !== 0 ? `<span class="hint">${tr`結清 ›`}</span>` : ''}
   </button>`;
 }
 
@@ -656,12 +657,12 @@ function monthSwitcher() {
   const isCurrent = state.month === monthKey(today());
   return `
     <div class="header">
-      <div><div class="year">${year}</div><div class="month">${month}月</div></div>
+      <div><div class="year">${year}</div><div class="month">${monthName(month)}</div></div>
       <div class="spacer"></div>
       <div class="pill">
-        <button data-action="prevMonth" aria-label="上個月">${glyph('chevron-left')}</button>
+        <button data-action="prevMonth" aria-label="${tr`上個月`}">${glyph('chevron-left')}</button>
         <span class="sep"></span>
-        <button data-action="nextMonth" aria-label="下個月" ${isCurrent ? 'disabled' : ''}>${glyph('chevron-right')}</button>
+        <button data-action="nextMonth" aria-label="${tr`下個月`}" ${isCurrent ? 'disabled' : ''}>${glyph('chevron-right')}</button>
       </div>
     </div>`;
 }
@@ -669,7 +670,7 @@ function monthSwitcher() {
 function topBar(title, trailing = '<span style="width:44px"></span>') {
   return `
     <div class="topbar sticky">
-      <button class="round" data-action="back" aria-label="返回">${glyph('chevron-left')}</button>
+      <button class="round" data-action="back" aria-label="${tr`返回`}">${glyph('chevron-left')}</button>
       <h1>${escape(title)}</h1>
       ${trailing}
     </div>`;
@@ -742,22 +743,22 @@ function renderStats() {
   const count = totals.reduce((s, t) => s + t.count, 0);
   const segment = (value, text) => `<button class="${state.basis === value ? 'on' : ''}" data-action="basis" data-value="${value}">${text}</button>`;
   app.innerHTML = `
-    ${topBar('共用分類')}
+    ${topBar(tr`共用分類`)}
     ${wholeTotals() ? wholeHeader() : monthSwitcher()}
-    <div class="segment" data-on="${state.basis}">${segment('total', '總額')}${segment('mine', '我的份')}</div>
+    <div class="segment" data-on="${state.basis}">${segment('total', tr`總額`)}${segment('mine', tr`我的份`)}</div>
     <div class="month-body">
-    ${totals.length === 0 ? `<p class="empty">${wholeTotals() ? '還沒有共用支出' : '這個月沒有共用支出'}</p>` : `
+    ${totals.length === 0 ? `<p class="empty">${wholeTotals() ? tr`還沒有共用支出` : tr`這個月沒有共用支出`}</p>` : `
       <div class="donut">
         ${donut(totals, sum)}
         <div class="center"><div class="value num" data-figure="stats" data-cents="${sum}">${money(sum)}</div>
-          <div class="label">${state.basis === 'total' ? `共用 ${count} 筆` : '我的份'}</div></div>
+          <div class="label">${state.basis === 'total' ? tr`共用 ${count} 筆` : tr`我的份`}</div></div>
       </div>
       <div class="card rows">
         ${totals.map(t => {
           const c = CATEGORIES[t.key] ?? CATEGORIES.other;
           return `<button class="row" data-action="statsCategory" data-value="${t.key}">
             <span class="icon" style="background:${c.color}14;border:1px solid ${c.color}29;color:${c.color}">${glyph(c.icon)}</span>
-            <span class="main"><div class="title">${c.title} <span class="count">${t.count} 筆</span></div></span>
+            <span class="main"><div class="title">${c.title} <span class="count">${tr`${t.count} 筆`}</span></div></span>
             <span class="pct num">${Math.round((t.cents / sum) * 100)}%</span>
             <span class="total num">${money(t.cents)}</span>
             <span class="chevron">${glyph('chevron-right')}</span>
@@ -774,7 +775,7 @@ function wholeTitle() {
   const days = state.entries.map(e => e.date).sort();
   const short = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
   const range = days.length ? (days[0] === days.at(-1) ? short(days[0]) : `${short(days[0])} – ${short(days.at(-1))}`) : currentLedger().name;
-  return `<div><div class="year">${days.length ? days[0].slice(0, 4) + ' · ' : ''}${isTrip(currentLedger()) ? '全程' : '全部'}</div>
+  return `<div><div class="year">${days.length ? days[0].slice(0, 4) + ' · ' : ''}${isTrip(currentLedger()) ? tr`全程` : tr`全部`}</div>
     <div class="month">${escape(range)}</div></div>`;
 }
 const wholeHeader = () => `<div class="header">${wholeTitle()}</div>`;
@@ -787,9 +788,9 @@ function renderCategory() {
     .sort((a, b) => (state.byAmount ? amountOf(b) - amountOf(a) : a.date < b.date ? 1 : -1));
   const total = rows.reduce((s, e) => s + e.amount_cents, 0), mine = rows.reduce((s, e) => s + share(e, state.me), 0);
   app.innerHTML = `
-    ${topBar(wholeTotals() ? `${c.title} · ${currentLedger().name}` : `${c.title} · ${month}月`, `<button class="grey-button" data-action="sort">${state.byAmount ? '金額排序' : '日期排序'}</button>`)}
-    <div class="day-head"><span class="date num">${rows.length} 筆 · 總額 ${money(total)}</span>
-      <span class="spacer"></span><span class="mine num">我的份 ${money(mine)}</span></div>
+    ${topBar(wholeTotals() ? `${c.title} · ${currentLedger().name}` : `${c.title} · ${monthName(month)}`, `<button class="grey-button" data-action="sort">${state.byAmount ? tr`金額排序` : tr`日期排序`}</button>`)}
+    <div class="day-head"><span class="date num">${tr`${rows.length} 筆 · 總額 ${money(total)}`}</span>
+      <span class="spacer"></span><span class="mine num">${tr`我的份 ${money(mine)}`}</span></div>
     <div class="card rows">${rows.map(e => row(e, true)).join('')}</div>`;
 }
 
@@ -891,7 +892,7 @@ function changeRow(c) {
   const e = c.entry, cat = CATEGORIES[e.category] ?? CATEGORIES.other;
   const deleted = c.action === 'deleted';
   const color = deleted ? 'var(--tertiary)' : cat.color;
-  const what = `${nameOf(c.by)} ${{ added: '新增', edited: '修改', deleted: '刪除' }[c.action]}`;
+  const what = { added: tr`${nameOf(c.by)} 新增`, edited: tr`${nameOf(c.by)} 修改`, deleted: tr`${nameOf(c.by)} 刪除` }[c.action];
   const ledgerId = e.ledger_id ?? HOUSEHOLD;
   // The day is the section's; the full stamp didn't fit (Julia, 2026-11-02)
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(c.at);
@@ -900,12 +901,12 @@ function changeRow(c) {
     <button class="row change ${deleted ? 'deleted' : ''}" ${deleted ? 'disabled' : `data-action="openChange" data-id="${e.id}"`}>
       <span class="icon" style="background:${deleted ? 'rgba(141,147,166,0.07)' : cat.color + '14'};border:1px solid ${deleted ? 'rgba(141,147,166,0.16)' : cat.color + '29'};color:${color}">${glyph(cat.icon)}</span>
       <span class="main">
-        <div class="title"><span class="name">${escape(e.name || cat.title)}</span>${isNewChange(c) ? '<span class="new-badge">新</span>' : ''}</div>
+        <div class="title"><span class="name">${escape(e.name || cat.title)}</span>${isNewChange(c) ? `<span class="new-badge">${tr`新`}</span>` : ''}</div>
         <div class="detail by num">${escape(by)}</div>
       </span>
       <span class="right">
         <div class="total num">${e.twd_estimated ? '≈ ' : ''}${money(e.amount_cents)}</div>
-        <div class="share num">${isBackdated(c) ? '<span class="backdated">補記</span> ' : ''}${entryDay(e.date)}</div>
+        <div class="share num">${isBackdated(c) ? `<span class="backdated">${tr`補記`}</span> ` : ''}${entryDay(e.date)}</div>
       </span>
     </button>`;
 }
@@ -917,10 +918,10 @@ function changesLine() {
   if (!list.length) return '';
   const fresh = list.filter(isNewChange).length, latest = list[0];
   const cat = CATEGORIES[latest.entry.category] ?? CATEGORIES.other;
-  const summary = `${nameOf(latest.by)} ${{ added: '新增', edited: '修改', deleted: '刪除' }[latest.action]} ${latest.entry.name || cat.title}`;
-  return `<button class="line changes-line ${fresh ? 'fresh' : ''}" data-action="changes" aria-label="最近更新${fresh ? `，${fresh} 筆新的` : ''}：${escape(summary)}">
+  const summary = { added: tr`${nameOf(latest.by)} 新增 ${latest.entry.name || cat.title}`, edited: tr`${nameOf(latest.by)} 修改 ${latest.entry.name || cat.title}`, deleted: tr`${nameOf(latest.by)} 刪除 ${latest.entry.name || cat.title}` }[latest.action];
+  return `<button class="line changes-line ${fresh ? 'fresh' : ''}" data-action="changes" aria-label="${fresh ? tr`最近更新，${fresh} 筆新的：${escape(summary)}` : tr`最近更新：${escape(summary)}`}">
     <span class="what">${escape(summary)}</span>
-    <span class="spacer"></span>${fresh ? `<span class="dot num" aria-hidden="true">${fresh}</span>` : ''}<span class="hint">最近更新 ›</span>
+    <span class="spacer"></span>${fresh ? `<span class="dot num" aria-hidden="true">${fresh}</span>` : ''}<span class="hint">${tr`最近更新 ›`}</span>
   </button>`;
 }
 
@@ -933,7 +934,7 @@ function renderChanges() {
     days.set(day, [...(days.get(day) ?? []), c]);
   }
   app.innerHTML = `
-    ${topBar('最近更新')}
+    ${topBar(tr`最近更新`)}
     ${[...days].map(([day, list]) => {
       const { word, short } = dayLabel(day);
       return `
@@ -942,7 +943,7 @@ function renderChanges() {
         </div>
         <div class="rows entry-rows">${list.map(changeRow).join('')}</div>`;
     }).join('')}
-    <p class="footnote">匯入的舊紀錄沒有記錄是誰寫的，不會列在這裡</p>`;
+    <p class="footnote">${tr`匯入的舊紀錄沒有記錄是誰寫的，不會列在這裡`}</p>`;
 }
 
 // At the end of a month, a firm pull up goes on to the month before (Erik,
@@ -974,7 +975,7 @@ function pullTo(gap, by) {
   pull.ready = ready;
   if (gap <= PULL_HINT_ROOM / 2) { pullNote.style.opacity = 0; return; }
   const month = Number(shiftMonth(state.month, by).slice(5));
-  pullNote.textContent = ready ? `放開看${month}月` : by < 0 ? `繼續往上滑看${month}月` : `繼續往下拉看${month}月`;
+  pullNote.textContent = ready ? tr`放開看${monthName(month)}` : by < 0 ? tr`繼續往上滑看${monthName(month)}` : tr`繼續往下拉看${monthName(month)}`;
   pullNote.classList.toggle('ready', ready);
   // Below the last row, or above the first, in the gap the pull opens
   const box = body?.getBoundingClientRect();
@@ -1021,8 +1022,8 @@ function monthBody(whole, monthEntries) {
   for (const e of listed) { if (!days.has(e.date)) days.set(e.date, []); days.get(e.date).push(e); }
   return `
       ${installHint()}
-      ${state.offline ? '<p class="notice">沒有連上網路，顯示的是上次的資料</p>' : ''}
-      ${days.size === 0 ? `<p class="empty">${text ? '找不到符合的記錄' : whole ? '還沒有共用支出' : '這個月還沒有共用支出'}</p>` : ''}
+      ${state.offline ? `<p class="notice">${tr`沒有連上網路，顯示的是上次的資料`}</p>` : ''}
+      ${days.size === 0 ? `<p class="empty">${text ? tr`找不到符合的記錄` : whole ? tr`還沒有共用支出` : tr`這個月還沒有共用支出`}</p>` : ''}
       ${[...days.entries()].map(([day, rows]) => dayBlock(day, rows)).join('')}`;
 }
 
@@ -1054,7 +1055,7 @@ function row(e, withDate = false) {
   const note = listNote(e);
   return `
     <div class="swipe ${state.flashId === e.id ? 'flash' : ''}" ${deletable ? `data-swipe="${e.id}"` : ''}>
-    ${deletable ? `<button class="swipe-delete" data-action="swipeDelete" data-id="${e.id}" tabindex="-1" aria-label="刪除">${glyph('trash-2')}</button>` : ''}
+    ${deletable ? `<button class="swipe-delete" data-action="swipeDelete" data-id="${e.id}" tabindex="-1" aria-label="${tr`刪除`}">${glyph('trash-2')}</button>` : ''}
     <button class="row" data-action="open" data-id="${e.id}">
       <span class="icon" style="background:${c.color}14;border:1px solid ${c.color}29;color:${c.color}">${glyph(c.icon)}</span>
       <span class="main">
@@ -1064,7 +1065,7 @@ function row(e, withDate = false) {
       <span class="right">
         <div class="total num ${e.twd_estimated ? 'estimated' : ''}">${e.twd_estimated ? '≈ ' : ''}${money(e.amount_cents)}</div>
         ${isForeign(e) ? `<div class="share num">${fmt(recordedAmount(e), e.currency)}${pay ? ` <span class="pay" aria-label="${pay.title}">${glyph(pay.icon)}</span>` : ''}</div>` : ''}
-        ${showShare ? `<div class="share num">我的份 ${money(share(e, state.me))}</div>` : ''}
+        ${showShare ? `<div class="share num">${tr`我的份 ${money(share(e, state.me))}`}</div>` : ''}
       </span>
     </button>
     </div>`;
@@ -1144,7 +1145,7 @@ const KEYS = [
   ['1', '2', '3', '='],
   ['.', '0', '00'],
 ];
-const KEY_LOOK = { back: ['delete', '刪除'], clear: ['circle-x', '清除'], '÷': ['divide', '÷'], '×': ['x', '×'], '−': ['minus', '−'], '+': ['plus', '+'], '=': ['equal', '計算'] };
+const KEY_LOOK = { back: ['delete', tr`刪除`], clear: ['circle-x', tr`清除`], '÷': ['divide', '÷'], '×': ['x', '×'], '−': ['minus', '−'], '+': ['plus', '+'], '=': ['equal', tr`計算`] };
 
 function keypad() {
   const next = missing();
@@ -1154,10 +1155,10 @@ function keypad() {
         const op = key in OPS || key in KEY_LOOK || key === '=';
         const [icon, label] = KEY_LOOK[key] ?? [];
         return `<button class="key ${op ? 'op' : ''} ${key === '0' ? 'wide' : ''}" data-action="key" data-value="${key}"
-          aria-label="${label ?? (key === '.' ? '小數點' : key)}">${icon ? glyph(icon) : key}</button>`;
+          aria-label="${label ?? (key === '.' ? tr`小數點` : key)}">${icon ? glyph(icon) : key}</button>`;
       }).join('')}
     </div>
-    <button class="primary" data-action="keyAction" id="keyAction" ${draftTotal() > 0 ? '' : 'disabled'}>${next ? '下一步' : '儲存'}</button>`;
+    <button class="primary" data-action="keyAction" id="keyAction" ${draftTotal() > 0 ? '' : 'disabled'}>${next ? tr`下一步` : tr`儲存`}</button>`;
 }
 
 // ---------- Sheets ----------
@@ -1207,7 +1208,7 @@ function closeSheet() {
 function requestClose() {
   const d = draft;
   const typedSomething = d?.isNew && !calcEmpty(d.calc);
-  if (typedSomething && !confirm('放棄這筆共用支出？')) return false;
+  if (typedSomething && !confirm(tr`放棄這筆共用支出？`)) return false;
   closeSheet();
   return true;
 }
@@ -1260,7 +1261,7 @@ function newEntryDate() {
 }
 
 function openEntry(entry) {
-  if (entry?.kind === 'income') { toast('收入紀錄請在 App 裡修改'); return; }
+  if (entry?.kind === 'income') { toast(tr`收入紀錄請在 App 裡修改`); return; }
   if (entry?.kind === 'settlement') { openSettle(entry); return; }
   const billBear = entry?.note?.startsWith('Bill Bear 匯入');
   draft = entry ? {
@@ -1362,8 +1363,8 @@ function shortDay(day) {
   return word ?? short;
 }
 
-const payerTitle = () => ({ me: '我付', partner: `${partnerName()} 付`, both: '各付一部分' }[draft.payer]);
-const divisionTitle = () => ({ equal: '平分', allMine: '全算我', allPartners: `全算 ${partnerName()}`, custom: '自訂' }[draft.division]);
+const payerTitle = () => ({ me: tr`我付`, partner: tr`${partnerName()} 付`, both: tr`各付一部分` }[draft.payer]);
+const divisionTitle = () => ({ equal: tr`平分`, allMine: tr`全算我`, allPartners: tr`全算 ${partnerName()}`, custom: tr`自訂` }[draft.division]);
 
 function categoryIcon(key, size) {
   const c = CATEGORIES[key] ?? CATEGORIES.other;
@@ -1393,17 +1394,17 @@ function calendar() {
   return `
     <div class="calendar">
       <div class="cal-head">
-        <span class="cal-title">${y}年${m}月</span><span class="spacer"></span>
-        <button data-action="calMonth" data-value="-1" aria-label="上個月">${glyph('chevron-left')}</button>
-        <button data-action="calMonth" data-value="1" aria-label="下個月">${glyph('chevron-right')}</button>
+        <span class="cal-title">${tr`${y}年${monthName(m)}`}</span><span class="spacer"></span>
+        <button data-action="calMonth" data-value="-1" aria-label="${tr`上個月`}">${glyph('chevron-left')}</button>
+        <button data-action="calMonth" data-value="1" aria-label="${tr`下個月`}">${glyph('chevron-right')}</button>
       </div>
-      <div class="cal-grid">${'日一二三四五六'.split('').map(w => `<span class="weekday">${w}</span>`).join('')}${cells.join('')}</div>
+      <div class="cal-grid">${WEEKDAYS.map(w => `<span class="weekday">${w}</span>`).join('')}${cells.join('')}</div>
     </div>`;
 }
 
 function primaryButton() {
   const next = missing();
-  const title = { null: '儲存', amount: '輸入金額', category: '選擇分類', twd: '填台幣金額' }[next] ?? '填好分攤';
+  const title = { null: tr`儲存`, amount: tr`輸入金額`, category: tr`選擇分類`, twd: tr`填台幣金額` }[next] ?? tr`填好分攤`;
   return `<button class="primary ${next ? 'pending' : ''}" data-action="primary" id="save">${title}</button>`;
 }
 
@@ -1414,13 +1415,13 @@ function pickerCard() {
     body = `<div class="cells two">${(isTrip(draftLedger()) ? TRIP_PICKABLE : PICKABLE).map(key => cell('category', key, d.category === key,
       `${categoryIcon(key, 30)}<span>${CATEGORIES[key].title}</span>`, CATEGORIES[key].color)).join('')}</div>`;
   } else if (d.panel === 'payer') {
-    body = `<div class="picker-title">誰付的</div>
-      <div class="cells three">${cell('payer', 'me', d.payer === 'me', '我付')}${cell('payer', 'partner', d.payer === 'partner', `${escape(partner)} 付`)}${cell('payer', 'both', d.payer === 'both', '各付一部分')}</div>
-      ${d.payer === 'both' ? partField('我付了多少', 'minePaidText') : ''}`;
+    body = `<div class="picker-title">${tr`誰付的`}</div>
+      <div class="cells three">${cell('payer', 'me', d.payer === 'me', tr`我付`)}${cell('payer', 'partner', d.payer === 'partner', tr`${escape(partner)} 付`)}${cell('payer', 'both', d.payer === 'both', tr`各付一部分`)}</div>
+      ${d.payer === 'both' ? partField(tr`我付了多少`, 'minePaidText') : ''}`;
   } else if (d.panel === 'division') {
-    body = `<div class="picker-title">怎麼分</div>
-      <div class="cells two">${cell('division', 'equal', d.division === 'equal', '平分')}${cell('division', 'allMine', d.division === 'allMine', '全算我')}${cell('division', 'allPartners', d.division === 'allPartners', `全算 ${escape(partner)}`)}${cell('division', 'custom', d.division === 'custom', '自訂')}</div>
-      ${d.division === 'custom' ? partField('我的份', 'myShareText') : ''}
+    body = `<div class="picker-title">${tr`怎麼分`}</div>
+      <div class="cells two">${cell('division', 'equal', d.division === 'equal', tr`平分`)}${cell('division', 'allMine', d.division === 'allMine', tr`全算我`)}${cell('division', 'allPartners', d.division === 'allPartners', tr`全算 ${escape(partner)}`)}${cell('division', 'custom', d.division === 'custom', tr`自訂`)}</div>
+      ${d.division === 'custom' ? partField(tr`我的份`, 'myShareText') : ''}
       <div class="picker-note num" id="divisionNote"></div>`;
   } else {
     body = calendar();
@@ -1441,26 +1442,26 @@ function renderEntry() {
   // Which ledger, under the title; a new record can go to another one
   const ledgerPick = d.isNew && choices.length > 1
     ? `<label class="ledger-pick">${escape(ledger.name)}${glyph('chevron-down')}
-        <select data-draft="ledgerId" aria-label="記在 ${escape(ledger.name)}，點一下換帳本">${choices.map(l => `<option value="${l.id}" ${l.id === ledger.id ? 'selected' : ''}>${escape(l.name)}</option>`).join('')}</select></label>`
+        <select data-draft="ledgerId" aria-label="${tr`記在 ${escape(ledger.name)}，點一下換帳本`}">${choices.map(l => `<option value="${l.id}" ${l.id === ledger.id ? 'selected' : ''}>${escape(l.name)}</option>`).join('')}</select></label>`
     : `<span class="ledger-pick">${escape(ledger.name)}</span>`;
   if (d.name && !subs.some(s => s.name === d.name)) subs.unshift({ name: d.name, cents: null });
-  const title = d.isNew ? '新增共用支出' : '編輯共用支出';
+  const title = d.isNew ? tr`新增共用支出` : tr`編輯共用支出`;
   const picker = ['category', 'payer', 'division', 'date'].includes(d.panel);
   const chip = (panel, text) => `<button class="split-chip ${d.panel === panel ? 'on' : ''}" data-action="panel" data-value="${panel}">${escape(text)}${glyph('chevron-down')}</button>`;
 
   showSheet('entry', title, `
     <div class="sheet-head entry-head">
-      <button class="circle" data-action="close" aria-label="關閉">${glyph('x')}</button>
+      <button class="circle" data-action="close" aria-label="${tr`關閉`}">${glyph('x')}</button>
       <div class="entry-title"><h2>${title}</h2>${ledgerPick}</div>
-      ${d.isNew ? '<span class="circle-space"></span>' : `<button class="circle" data-action="delete" aria-label="刪除">${glyph('trash-2')}</button>`}
+      ${d.isNew ? '<span class="circle-space"></span>' : `<button class="circle" data-action="delete" aria-label="${tr`刪除`}">${glyph('trash-2')}</button>`}
     </div>
 
     <div class="amount-block ${d.panel === 'amount' ? 'active' : ''}">
       <div class="amount-line">
         ${ledger.currency !== 'TWD'
-          ? `<button class="currency-pill ${draftForeign() ? 'on' : ''}" data-action="currency" aria-label="幣別 ${draftCode()}，點一下切換">${draftCode()}${glyph('arrow-left-right')}</button>`
-          : '<span class="currency-pill">TWD</span>'}
-        <button class="figures" data-action="panel" data-value="amount" aria-label="金額">
+          ? `<button class="currency-pill ${draftForeign() ? 'on' : ''}" data-action="currency" aria-label="${tr`幣別 ${draftCode()}，點一下切換`}">${draftCode()}${glyph('arrow-left-right')}</button>`
+          : `<span class="currency-pill">${tr`TWD`}</span>`}
+        <button class="figures" data-action="panel" data-value="amount" aria-label="${tr`金額`}">
           <span class="expression num" id="expression"></span>
           <span class="headline num" id="headline"></span>
         </button>
@@ -1478,35 +1479,35 @@ function renderEntry() {
       <div class="divider"></div>
       ${draftForeign() ? `
         <div class="form-row">
-          <span class="row-title">付款</span>
+          <span class="row-title">${tr`付款`}</span>
           <div class="scroll-chips">${Object.entries(PAYMENTS).map(([key, p]) =>
             `<button class="chip ${d.payment === key ? 'on' : ''}" data-action="payment" data-value="${key}" aria-pressed="${d.payment === key}">${p.title}</button>`).join('')}</div>
         </div>
         <div class="divider"></div>
         <div class="form-row">
-          <span class="row-title">台幣</span>
+          <span class="row-title">${tr`台幣`}</span>
           <input id="twdInput" inputmode="decimal" class="num" value="${escape(d.twdText)}" data-field="twdText">
           <button class="confirm-toggle" data-action="twdConfirm" id="twdConfirm"></button>
         </div>
         <div class="divider"></div>` : ''}
       <button class="form-row" data-action="panel" data-value="category">
-        <span class="row-title ${d.panel === 'category' ? 'on' : ''}">分類</span>
+        <span class="row-title ${d.panel === 'category' ? 'on' : ''}">${tr`分類`}</span>
         ${d.category ? `<span class="picked">${categoryIcon(d.category, 28)}${CATEGORIES[d.category].title}</span>`
-          : `<span class="prompt">選擇分類${glyph('chevron-right')}</span>`}
+          : `<span class="prompt">${tr`選擇分類${glyph('chevron-right')}`}</span>`}
       </button>
       <div class="divider"></div>
       <div class="form-row">
-        <span class="row-title">子分類</span>
-        ${!d.category ? '<span class="tertiary">請先選分類</span>'
-          : d.addingSub ? `<input type="text" id="newSub" placeholder="輸入子分類" value="${escape(d.name)}" data-field="name" enterkeyhint="done">`
+        <span class="row-title">${tr`子分類`}</span>
+        ${!d.category ? `<span class="tertiary">${tr`請先選分類`}</span>`
+          : d.addingSub ? `<input type="text" id="newSub" placeholder="${tr`輸入子分類`}" value="${escape(d.name)}" data-field="name" enterkeyhint="done">`
           : `<div class="scroll-chips">${subs.map(s => `<button class="chip ${s.name === d.name ? 'on' : ''}" data-action="sub" data-value="${escape(s.name)}" data-cents="${s.cents ?? ''}">${escape(s.name)}</button>`).join('')}
-              ${!d.allSubs && offered.more.length ? `<button class="chip more" data-action="moreSubs">更多 ${offered.more.length}</button>` : ''}
-              <button class="chip plus" data-action="addSub" aria-label="新增子分類">＋</button></div>`}
+              ${!d.allSubs && offered.more.length ? `<button class="chip more" data-action="moreSubs">${tr`更多 ${offered.more.length}`}</button>` : ''}
+              <button class="chip plus" data-action="addSub" aria-label="${tr`新增子分類`}">${tr`＋`}</button></div>`}
       </div>
       <div class="divider"></div>
       <label class="form-row">
-        <span class="row-title">備註</span>
-        <input type="text" placeholder="選填" value="${escape(d.note)}" data-field="note" enterkeyhint="done">
+        <span class="row-title">${tr`備註`}</span>
+        <input type="text" placeholder="${tr`選填`}" value="${escape(d.note)}" data-field="note" enterkeyhint="done">
       </label>
       ${d.saved && stampOf(d.saved) ? `<div class="entry-stamp">${escape(stampOf(d.saved))}</div>` : ''}
     </div>
@@ -1580,11 +1581,11 @@ function updateAmount() {
   fitHeadline(headline);
   fitExpression(q('#expression'), calcExpression(d.calc) || ' ');
   const code = draftCode();
-  q('#myShare').textContent = a && total > 0 ? `我的份 ${fmt(a.myShare, code)}` : '';
+  q('#myShare').textContent = a && total > 0 ? tr`我的份 ${fmt(a.myShare, code)}` : '';
   const note = q('#divisionNote');
   if (note) {
     note.className = 'picker-note num' + (total > 0 && !a ? ' error' : '');
-    note.textContent = total > 0 ? (a ? `我的份 ${fmt(a.myShare, code)} · ${partnerName()} 的份 ${fmt(a.partnerShare, code)}` : '填的金額超過總額了') : '';
+    note.textContent = total > 0 ? (a ? tr`我的份 ${fmt(a.myShare, code)} · ${partnerName()} 的份 ${fmt(a.partnerShare, code)}` : tr`填的金額超過總額了`) : '';
   }
   // Moving off the saved amount (another amount, another payment) makes it a
   // fresh guess or cash figure; back on it, it's as it was saved
@@ -1594,18 +1595,18 @@ function updateAmount() {
   const twd = q('#twdInput');
   if (twd) {
     const shown = keeps ? d.saved.amount_cents : estimatedTWD();
-    twd.placeholder = shown != null ? (d.twdConfirmed ? '' : '≈ ') + money(shown) : total > 0 ? '填台幣金額' : '自動換算';
+    twd.placeholder = shown != null ? (d.twdConfirmed ? '' : '≈ ') + money(shown) : total > 0 ? tr`填台幣金額` : tr`自動換算`;
     twd.classList.toggle('missing', shown == null && total > 0);
     const toggle = q('#twdConfirm');
-    toggle.innerHTML = `${glyph(d.twdConfirmed ? 'circle-check' : 'circle-dashed')}<span>${d.twdConfirmed ? '已確認' : '預估'}</span>`;
+    toggle.innerHTML = `${glyph(d.twdConfirmed ? 'circle-check' : 'circle-dashed')}<span>${d.twdConfirmed ? tr`已確認` : tr`預估`}</span>`;
     toggle.classList.toggle('on', d.twdConfirmed);
-    toggle.setAttribute('aria-label', d.twdConfirmed ? '台幣已確認，點一下改回預估' : '台幣是預估，點一下標成已確認');
+    toggle.setAttribute('aria-label', d.twdConfirmed ? tr`台幣已確認，點一下改回預估` : tr`台幣是預估，點一下標成已確認`);
   }
   const action = q('#keyAction');
-  if (action) { action.disabled = !(total > 0); action.textContent = next ? '下一步' : '儲存'; }
+  if (action) { action.disabled = !(total > 0); action.textContent = next ? tr`下一步` : tr`儲存`; }
   const save = q('#save');
   if (save) {
-    save.textContent = { null: '儲存', amount: '輸入金額', category: '選擇分類', twd: '填台幣金額' }[next] ?? '填好分攤';
+    save.textContent = { null: tr`儲存`, amount: tr`輸入金額`, category: tr`選擇分類`, twd: tr`填台幣金額` }[next] ?? tr`填好分攤`;
     save.classList.toggle('pending', !!next);
   }
 }
@@ -1645,7 +1646,7 @@ async function saveEntry() {
   }
   // The next record goes where this one did
   if (d.ledgerId !== state.ledgerId) selectLedger(d.ledgerId);
-  await commit(row, d.isNew, `已記共用 ${row.name || CATEGORIES[d.category].title} ${fmt(total, draftCode())}`);
+  await commit(row, d.isNew, tr`已記共用 ${row.name || CATEGORIES[d.category].title} ${fmt(total, draftCode())}`);
 }
 
 // One line, as in the app: when and by whom it was last changed, or else
@@ -1653,9 +1654,9 @@ async function saveEntry() {
 // no editor and don't count as edits.
 function stampOf(entry) {
   const created = entry.created_at && new Date(entry.created_at), updated = entry.updated_at && new Date(entry.updated_at);
-  if (updated && entry.updated_by && updated - (created || 0) > 5000) return `修改 ${stamp(updated)} · ${nameOf(entry.updated_by)}`;
+  if (updated && entry.updated_by && updated - (created || 0) > 5000) return tr`修改 ${stamp(updated)} · ${nameOf(entry.updated_by)}`;
   if (!created) return null;
-  return entry.created_by ? `建立 ${stamp(created)} · ${nameOf(entry.created_by)}` : `建立 ${stamp(created)}`;
+  return entry.created_by ? tr`建立 ${stamp(created)} · ${nameOf(entry.created_by)}` : tr`建立 ${stamp(created)}`;
 }
 
 // 11/1 11:02, with the year when it isn't this year
@@ -1672,7 +1673,7 @@ async function commit(row, isNew, message) {
   if (!isNew && unchanged(row, draft?.saved)) { closeSheet(); return; }
   const save = sheetRoot.querySelector('#save, #keyAction');
   const title = save?.textContent;
-  if (save) { save.disabled = true; save.textContent = '儲存中…'; }
+  if (save) { save.disabled = true; save.textContent = tr`儲存中…`; }
   try {
     await saveRow(row, isNew);
     state.flashId = row.id;
@@ -1682,7 +1683,7 @@ async function commit(row, isNew, message) {
     toast(message);
   } catch {
     if (save) { save.disabled = false; save.textContent = title; }
-    toast('連不上共用帳，剛才填的內容都還在，請確認網路後再試一次');
+    toast(tr`連不上共用帳，剛才填的內容都還在，請確認網路後再試一次`);
   }
 }
 
@@ -1700,10 +1701,10 @@ async function removeEntry(id) {
   try {
     await saveRow({ id, deleted_at: new Date().toISOString() }, false);
     render();
-    toast('已刪除', { label: '復原', run: () => restore(entry) });
+    toast(tr`已刪除`, { label: tr`復原`, run: () => restore(entry) });
   } catch {
     render();
-    toast('連不上共用帳，請確認網路後再試一次');
+    toast(tr`連不上共用帳，請確認網路後再試一次`);
   }
 }
 
@@ -1712,8 +1713,8 @@ async function restore(entry) {
     await saveRow(sample ? { ...entry, deleted_at: null } : { id: entry.id, deleted_at: null }, false);
     state.flashId = entry.id;
     render();
-    toast('已復原');
-  } catch { toast('連不上共用帳，請確認網路後再試一次'); }
+    toast(tr`已復原`);
+  } catch { toast(tr`連不上共用帳，請確認網路後再試一次`); }
 }
 
 // ---------- Ledger sheet ----------
@@ -1728,26 +1729,26 @@ function openLedgers() {
   const current = currentLedger(), archived = state.ledgers.filter(l => l.archived_at);
   const status = l => {
     const b = balance(l.id), partner = partnerName(), amount = `NT$ ${money(Math.abs(b))}`;
-    return b === 0 ? '兩清' : b > 0 ? `${partner} 欠你 ${amount}` : `你欠 ${partner} ${amount}`;
+    return b === 0 ? tr`兩清` : b > 0 ? tr`${partner} 欠你 ${amount}` : tr`你欠 ${partner} ${amount}`;
   };
   const item = l => `<button class="row ledger-item" data-action="pickLedger" data-value="${l.id}" aria-pressed="${l.id === current.id}">
       ${roundIcon(isTrip(l) ? 'plane' : 'house', 'var(--accent)')}
       <span class="main"><div class="title">${escape(l.name)}</div><div class="detail num">${escape(status(l))}</div></span>
       ${l.id === current.id ? `<span class="check">${glyph('check')}</span>` : ''}</button>`;
-  showSheet('ledgers', '帳本', `
+  showSheet('ledgers', tr`帳本`, `
     <div class="sheet-head">
       <span style="width:44px"></span>
-      <h2>帳本</h2>
-      <button class="text-button" data-action="close">完成</button>
+      <h2>${tr`帳本`}</h2>
+      <button class="text-button" data-action="close">${tr`完成`}</button>
     </div>
     <div class="sheet-body">
       <div class="card rows">${activeLedgers().map(item).join('')}</div>
       <div class="card rows">
-        <button class="row action-row" data-action="newTrip">${roundIcon('plane', 'var(--text-soft)')}<span class="main">新增旅遊帳</span><span class="chevron">${glyph('chevron-right')}</span></button>
-        ${isTrip(current) ? `<button class="row action-row" data-action="tripSettings">${roundIcon('sliders-horizontal', 'var(--text-soft)')}<span class="main">${escape(current.name)} 設定</span><span class="chevron">${glyph('chevron-right')}</span></button>` : ''}
-        <button class="row action-row" data-action="subcategories">${roundIcon('tag', 'var(--text-soft)')}<span class="main">子分類</span><span class="chevron">${glyph('chevron-right')}</span></button>
+        <button class="row action-row" data-action="newTrip">${roundIcon('plane', 'var(--text-soft)')}<span class="main">${tr`新增旅遊帳`}</span><span class="chevron">${glyph('chevron-right')}</span></button>
+        ${isTrip(current) ? `<button class="row action-row" data-action="tripSettings">${roundIcon('sliders-horizontal', 'var(--text-soft)')}<span class="main">${tr`${escape(current.name)} 設定`}</span><span class="chevron">${glyph('chevron-right')}</span></button>` : ''}
+        <button class="row action-row" data-action="subcategories">${roundIcon('tag', 'var(--text-soft)')}<span class="main">${tr`子分類`}</span><span class="chevron">${glyph('chevron-right')}</span></button>
       </div>
-      ${archived.length ? `<div class="section-title">已封存</div><div class="card rows">${archived.map(item).join('')}</div>` : ''}
+      ${archived.length ? `<div class="section-title">${tr`已封存`}</div><div class="card rows">${archived.map(item).join('')}</div>` : ''}
     </div>`);
 }
 
@@ -1771,31 +1772,31 @@ function openLedgerForm(ledger) {
 
 function renderLedgerForm() {
   const f = ledgerForm, market = marketText(f.currency);
-  const hint = market ? `市價 ${market}` : '例如 0.2125';
+  const hint = market ? tr`市價 ${market}` : tr`例如 0.2125`;
   const currencies = TRIP_CURRENCIES.includes(f.currency) ? TRIP_CURRENCIES : [...TRIP_CURRENCIES, f.currency];
-  showSheet('ledgers', f.isNew ? '新增旅遊帳' : '旅遊帳設定', `
+  showSheet('ledgers', f.isNew ? tr`新增旅遊帳` : tr`旅遊帳設定`, `
     <div class="sheet-head">
-      <button class="text-button" data-action="ledgers">取消</button>
-      <h2>${f.isNew ? '新增旅遊帳' : '旅遊帳設定'}</h2>
-      <button class="text-button strong" data-action="saveLedger" id="saveLedger">${f.isNew ? '新增' : '儲存'}</button>
+      <button class="text-button" data-action="ledgers">${tr`取消`}</button>
+      <h2>${f.isNew ? tr`新增旅遊帳` : tr`旅遊帳設定`}</h2>
+      <button class="text-button strong" data-action="saveLedger" id="saveLedger">${f.isNew ? tr`新增` : tr`儲存`}</button>
     </div>
     <div class="sheet-body">
       <div class="card">
-        <label class="field"><input type="text" placeholder="名稱（例如：東京 2026 冬）" value="${escape(f.name)}" data-ledger="name"></label>
+        <label class="field"><input type="text" placeholder="${tr`名稱（例如：東京 2026 冬）`}" value="${escape(f.name)}" data-ledger="name"></label>
         <div class="divider"></div>
         <!-- A trip already written in keeps its currency, so old records still add up -->
-        <label class="field"><span class="name">外幣</span>
+        <label class="field"><span class="name">${tr`外幣`}</span>
           <select data-ledger="currency" ${f.hasRecords ? 'disabled' : ''}>${currencies.map(c => `<option ${c === f.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
       </div>
-      <div class="section-title">1 ${escape(f.currency)} = ? TWD</div>
+      <div class="section-title">${tr`1 ${escape(f.currency)} = ? TWD`}</div>
       <div class="card">
-        <label class="field"><span class="name">現金匯率</span><input inputmode="decimal" class="num right" placeholder="${hint}" value="${escape(f.cashText)}" data-ledger="cashText"></label>
+        <label class="field"><span class="name">${tr`現金匯率`}</span><input inputmode="decimal" class="num right" placeholder="${hint}" value="${escape(f.cashText)}" data-ledger="cashText"></label>
         <div class="divider"></div>
-        <label class="field"><span class="name">刷卡參考匯率</span><input inputmode="decimal" class="num right" placeholder="${hint}" value="${escape(f.cardText)}" data-ledger="cardText"></label>
+        <label class="field"><span class="name">${tr`刷卡參考匯率`}</span><input inputmode="decimal" class="num right" placeholder="${hint}" value="${escape(f.cardText)}" data-ledger="cardText"></label>
       </div>
-      <p class="footnote">現金填換匯實拿的匯率；刷卡留空就用記帳當下的市價。</p>
+      <p class="footnote">${tr`現金填換匯實拿的匯率；刷卡留空就用記帳當下的市價。`}</p>
       ${f.ledger ? `
-        <div class="card"><button class="row action-row ${f.ledger.archived_at ? '' : 'danger'}" data-action="archiveLedger">${glyph('archive')}<span>${f.ledger.archived_at ? '取消封存' : '封存這本帳'}</span></button></div>` : ''}
+        <div class="card"><button class="row action-row ${f.ledger.archived_at ? '' : 'danger'}" data-action="archiveLedger">${glyph('archive')}<span>${f.ledger.archived_at ? tr`取消封存` : tr`封存這本帳`}</span></button></div>` : ''}
     </div>`);
   updateLedgerForm();
 }
@@ -1820,8 +1821,8 @@ async function writeLedger(changes) {
     else pickLedger();
     closeSheet();
     render();
-    toast(f.isNew ? `已新增 ${ledger.name}` : '已儲存');
-  } catch { toast('連不上共用帳，請確認網路後再試一次'); }
+    toast(f.isNew ? tr`已新增 ${ledger.name}` : tr`已儲存`);
+  } catch { toast(tr`連不上共用帳，請確認網路後再試一次`); }
 }
 
 async function saveLedgerForm() {
@@ -1831,8 +1832,7 @@ async function saveLedgerForm() {
 
 async function archiveLedger() {
   const l = ledgerForm.ledger;
-  const kept = '紀錄都會留著，隨時可以取消封存。';
-  if (!l.archived_at && !confirm(`封存「${l.name}」？${balance(l.id) !== 0 ? '這本帳還沒兩清。' : ''}${kept}`)) return;
+  if (!l.archived_at && !confirm(balance(l.id) !== 0 ? tr`封存「${l.name}」？這本帳還沒兩清。紀錄都會留著，隨時可以取消封存。` : tr`封存「${l.name}」？紀錄都會留著，隨時可以取消封存。`)) return;
   await writeLedger({ archived_at: l.archived_at ? null : new Date().toISOString() });
 }
 
@@ -1857,17 +1857,17 @@ function openSubcategories() {
   const groups = (isTrip(ledger) ? TRIP_PICKABLE : PICKABLE)
     .map(key => [key, usedSubcategories(key, ledger.id)]).filter(([, list]) => list.length);
   const item = (key, s) => `<button class="row action-row" data-action="editSub" data-category="${key}" data-value="${escape(s.name)}">
-      ${categoryIcon(key, 36)}<span class="main">${escape(s.name)}</span><span class="secondary num">${s.count} 筆</span><span class="chevron">${glyph('chevron-right')}</span></button>`;
-  showSheet('ledgers', '子分類', `
+      ${categoryIcon(key, 36)}<span class="main">${escape(s.name)}</span><span class="secondary num">${tr`${s.count} 筆`}</span><span class="chevron">${glyph('chevron-right')}</span></button>`;
+  showSheet('ledgers', tr`子分類`, `
     <div class="sheet-head">
-      <button class="text-button" data-action="ledgers">返回</button>
-      <h2>子分類</h2>
+      <button class="text-button" data-action="ledgers">${tr`返回`}</button>
+      <h2>${tr`子分類`}</h2>
       <span style="width:44px"></span>
     </div>
     <div class="sheet-body">
       ${groups.length ? groups.map(([key, list]) => `<div class="section-title">${CATEGORIES[key].title}</div>
         <div class="card rows">${list.map(s => item(key, s)).join('')}</div>`).join('')
-        : '<p class="footnote">這本帳還沒有子分類。</p>'}
+        : `<p class="footnote">${tr`這本帳還沒有子分類。`}</p>`}
     </div>`);
 }
 
@@ -1877,15 +1877,15 @@ function openSubForm(category, name) {
   const keys = isTrip(currentLedger()) ? TRIP_PICKABLE : PICKABLE;
   showSheet('ledgers', name, `
     <div class="sheet-head">
-      <button class="text-button" data-action="subcategories">取消</button>
+      <button class="text-button" data-action="subcategories">${tr`取消`}</button>
       <h2>${escape(name)}</h2>
-      <button class="text-button strong" data-action="saveSub" id="saveSub">儲存</button>
+      <button class="text-button strong" data-action="saveSub" id="saveSub">${tr`儲存`}</button>
     </div>
     <div class="sheet-body">
       <div class="card">
-        <label class="field"><input type="text" placeholder="子分類名稱" value="${escape(name)}" data-sub="newName"></label>
+        <label class="field"><input type="text" placeholder="${tr`子分類名稱`}" value="${escape(name)}" data-sub="newName"></label>
         <div class="divider"></div>
-        <label class="field"><span class="name">分類</span>
+        <label class="field"><span class="name">${tr`分類`}</span>
           <select data-sub="newCategory">${keys.map(k => `<option value="${k}" ${k === category ? 'selected' : ''}>${CATEGORIES[k].title}</option>`).join('')}</select></label>
       </div>
       <p class="footnote" id="subNote"></p>
@@ -1898,8 +1898,8 @@ function updateSubForm() {
   const changed = name !== f.name || f.newCategory !== f.category;
   const merges = changed && usedSubcategories(f.newCategory, state.ledgerId).some(s => s.name === name);
   sheetRoot.querySelector('#subNote').textContent = merges
-    ? `會改掉 ${f.count} 筆紀錄，併入「${CATEGORIES[f.newCategory].title} › ${name}」。`
-    : `會改掉 ${f.count} 筆紀錄，${partnerName()} 會在最近更新看到。`;
+    ? tr`會改掉 ${f.count} 筆紀錄，併入「${CATEGORIES[f.newCategory].title} › ${name}」。`
+    : tr`會改掉 ${f.count} 筆紀錄，${partnerName()} 會在最近更新看到。`;
   sheetRoot.querySelector('#saveSub').disabled = !name || !changed;
 }
 
@@ -1918,11 +1918,11 @@ async function saveSubForm() {
       if (error) throw error;
       await loadEntries();
     }
-  } catch { toast('連不上共用帳，請確認網路後再試一次'); return; }
+  } catch { toast(tr`連不上共用帳，請確認網路後再試一次`); return; }
   pickLedger();
   render();
   openSubcategories();
-  toast('已儲存');
+  toast(tr`已儲存`);
 }
 
 // ---------- Settle sheet ----------
@@ -1937,24 +1937,24 @@ function openSettle(entry) {
     amountText: entry ? typed(entry.amount_cents) : typed(Math.abs(b)),
     date: entry?.date ?? today(), note: entry?.note ?? '',
   };
-  const direction = payer === state.me ? `你付給 ${partnerName()}` : `${partnerName()} 付給你`;
-  const ledger = currentLedger(), title = isTrip(ledger) ? `結清 · ${ledger.name}` : '結清';
+  const direction = payer === state.me ? tr`你付給 ${partnerName()}` : tr`${partnerName()} 付給你`;
+  const ledger = currentLedger(), title = isTrip(ledger) ? tr`結清 · ${ledger.name}` : tr`結清`;
   const estimated = estimatedCount();
   showSheet('settle', title, `
     <div class="sheet-head">
-      <button class="text-button" data-action="close">取消</button>
+      <button class="text-button" data-action="close">${tr`取消`}</button>
       <h2>${escape(title)}</h2>
-      ${settle.isNew ? '<span style="width:44px"></span>' : '<button class="text-button danger" data-action="delete">刪除</button>'}
+      ${settle.isNew ? '<span style="width:44px"></span>' : `<button class="text-button danger" data-action="delete">${tr`刪除`}</button>`}
     </div>
     <p class="secondary" style="margin:8px 4px 0">${escape(direction)}</p>
-    <label class="amount-input"><span>NT$</span>
+    <label class="amount-input"><span>${tr`NT$`}</span>
       <input id="settleAmount" inputmode="decimal" value="${escape(settle.amountText)}" data-settle="amountText">
     </label>
-    <div class="field"><span class="name">日期</span><input type="date" value="${settle.date}" max="${today()}" data-settle="date"></div>
-    <div class="field"><span class="name">備註</span><input type="text" placeholder="例如：轉帳、現金" value="${escape(settle.note)}" data-settle="note"></div>
+    <div class="field"><span class="name">${tr`日期`}</span><input type="date" value="${settle.date}" max="${today()}" data-settle="date"></div>
+    <div class="field"><span class="name">${tr`備註`}</span><input type="text" placeholder="${tr`例如：轉帳、現金`}" value="${escape(settle.note)}" data-settle="note"></div>
     <div class="summary num" id="settleSummary"></div>
-    <p class="summary">${estimated ? `還有 ${estimated} 筆台幣是預估，之後補上帳單金額可能還要補差額。` : ''}確認錢真的轉過去之後再記。</p>
-    <button class="primary" data-action="saveSettle" id="save">記錄</button>`);
+    <p class="summary">${estimated ? tr`還有 ${estimated} 筆台幣是預估，之後補上帳單金額可能還要補差額。確認錢真的轉過去之後再記。` : tr`確認錢真的轉過去之後再記。`}</p>
+    <button class="primary" data-action="saveSettle" id="save">${tr`記錄`}</button>`);
   updateSettleSummary();
 }
 
@@ -1965,9 +1965,9 @@ function updateSettleSummary() {
   if (!settle.isNew) { el.textContent = ''; save.disabled = !(amount > 0); return; }
   const left = owed - amount;
   el.className = 'summary num' + (amount > owed ? ' error' : '');
-  el.textContent = amount > owed ? `超過目前的 NT$${money(owed)}`
-    : amount === owed ? '記錄後兩清'
-    : amount > 0 ? (balance() > 0 ? `記錄後 ${partner} 還欠你 NT$${money(left)}` : `記錄後你還欠 ${partner} NT$${money(left)}`) : '';
+  el.textContent = amount > owed ? tr`超過目前的 NT$${money(owed)}`
+    : amount === owed ? tr`記錄後兩清`
+    : amount > 0 ? (balance() > 0 ? tr`記錄後 ${partner} 還欠你 NT$${money(left)}` : tr`記錄後你還欠 ${partner} NT$${money(left)}`) : '';
   save.disabled = !(amount > 0) || amount > owed;
 }
 
@@ -1978,7 +1978,7 @@ async function saveSettle() {
     amount_cents: amount, note: settle.note.trim() || null };
   row[`${settle.payer}_paid_cents`] = amount;
   row[`${other(settle.payer)}_share_cents`] = amount;
-  await commit(row, settle.isNew, `已記錄結清 ${money(amount)}`);
+  await commit(row, settle.isNew, tr`已記錄結清 ${money(amount)}`);
 }
 
 // ---------- Swipe to delete ----------
@@ -2095,7 +2095,7 @@ document.addEventListener('click', async event => {
       showTabs?.(null);
       state.status = 'signedOut'; state.entries = []; state.allEntries = []; state.allRows = []; render();
       break;
-    case 'refresh': await refresh(); toast('已更新'); break;
+    case 'refresh': await refresh(); toast(tr`已更新`); break;
     case 'menu': state.menuOpen = !state.menuOpen; render(); break;
     case 'personal': toPersonal(); break;
     case 'hideHint': remember('hideInstallHint'); render(); break;
@@ -2104,7 +2104,7 @@ document.addEventListener('click', async event => {
     case 'thisMonth': toThisMonth(); break;
     case 'add':
       // An archived ledger is for looking back at
-      if (currentLedger().archived_at) toast('已封存的帳本不能新增'); else openEntry(null);
+      if (currentLedger().archived_at) toast(tr`已封存的帳本不能新增`); else openEntry(null);
       break;
     case 'ledgers': openLedgers(); break;
     case 'pickLedger': selectLedger(target.dataset.value); closeSheet(); render(); break;
@@ -2271,6 +2271,7 @@ async function start(session) {
   }
   state.me = me;
   store('sharedMe', me);
+  if (me === 'julia') followPhone();
   for (const m of members ?? []) state.names[m.code] = m.display_name;
   state.status = 'ready';
   await Promise.all([refresh(), loadMarket(), loadTabs()]);
@@ -2331,7 +2332,7 @@ if (sample) {
   loadTabs();
 } else {
   // Hers starts with the bar and the switch in place, not after the login's checked
-  if (stored('sharedMe') === 'julia') { state.me = 'julia'; loadTabs(); }
+  if (stored('sharedMe') === 'julia') { state.me = 'julia'; followPhone(); loadTabs(); }
   if (showKept()) firstShown = true;
   render();
   const { data } = await db.auth.getSession();
