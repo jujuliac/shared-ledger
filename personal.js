@@ -23,7 +23,7 @@ const KEPT_LEDGER = 'kept.ledger', KEPT_REST = 'kept.personal';
 
 const sample = new URLSearchParams(location.search).has('sample');
 const app = document.querySelector('#app'), toast = document.querySelector('#toast');
-const home = sample ? './?sample=julia' : './';
+const home = sample ? './?sample=julia' : './#shared';
 
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const remember = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };

@@ -7,6 +7,20 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="共用支出">
+  <script>
+    // Hers opens on 個人, once per visit; the switch there asks for this page
+    // with #shared
+    let askedFor = location.hash === '#shared';
+    try {
+      askedFor ||= sessionStorage.getItem('opened') === '1';
+      if (!location.search && !askedFor && /^"?julia"?$/.test(localStorage.getItem('sharedMe'))
+        && localStorage.getItem('sb-ojxlckjjncukyoafvwgv-auth-token')) {
+        sessionStorage.setItem('opened', '1');
+        window.leaving = true;
+        location.replace('personal.html');
+      }
+    } catch { /* stays here */ }
+  </script>
   <title>共用支出</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-180.png?v=2">
@@ -24,6 +38,6 @@
 <body>
   <main id="app" aria-live="polite"></main>
   <div id="sheet-root"></div>
-  <script type="module" blocking="render" src="app.js?v=52"></script>
+  <script type="module" blocking="render" src="app.js?v=53"></script>
 </body>
 </html>

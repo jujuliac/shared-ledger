@@ -2271,7 +2271,11 @@ async function start(session) {
   }
   state.me = me;
   store('sharedMe', me);
-  if (me === 'julia') followPhone();
+  if (me === 'julia') {
+    // Just signed in: hers starts on 個人
+    if (!askedFor) { toPersonal(); return; }
+    followPhone();
+  }
   for (const m of members ?? []) state.names[m.code] = m.display_name;
   state.status = 'ready';
   await Promise.all([refresh(), loadMarket(), loadTabs()]);
@@ -2331,6 +2335,7 @@ if (sample) {
   render();
   loadTabs();
 } else {
+  if (window.leaving) await new Promise(() => {});
   // Hers starts with the bar and the switch in place, not after the login's checked
   if (stored('sharedMe') === 'julia') { state.me = 'julia'; followPhone(); loadTabs(); }
   if (showKept()) firstShown = true;
