@@ -1,13 +1,13 @@
 import { tr, followPhone } from "../ledger-backup-viewer/lang.js";
 // 個人: Julia's own ledger, as the app last uploaded it (shared_personal_ledger,
-// to look at only), and new entries written here. Those wait
-// in shared_personal_inbox, which only the login that wrote them can read, and
+// to look at only), new entries written here, and changes made here to the ones
+// in the ledger. Those wait in shared_personal_inbox, which only the login that wrote them can read, and
 // the app takes them in (and deletes them there) the next time it's opened.
 // Each is kept in this browser first and sent after, so none is lost offline.
-import { glyph, openEntry } from '../ledger-backup-viewer/entry.js';
+import { glyph, newId, openEntry } from '../ledger-backup-viewer/entry.js';
 import { el, ledgerScreens } from '../ledger-backup-viewer/screens.js';
 import { openDatabase } from '../ledger-backup-viewer/sqlite.js';
-import { allEntries, choices, exportFile, money, readLedger } from '../ledger-backup-viewer/ledger.js';
+import { allEntries, changedFields, changeTime, choices, exportFile, money, named, readLedger, withChanges } from '../ledger-backup-viewer/ledger.js';
 import { forget, keep, kept } from '../ledger-backup-viewer/keep.js';
 import { sideSwipe, sideSwitch } from '../ledger-backup-viewer/tabbar.js';
 
@@ -40,7 +40,7 @@ let about = null; // the shared ledger, for 首頁: who owes whom, this month's 
 
 const toShared = () => location.replace(home);
 const screens = ledgerScreens({
-  record: p => record(p), redraw: () => draw(), locked: () => say(tr`以前的帳要在 App 裡改`),
+  record: p => record(p), change: e => changeOld(e), redraw: () => draw(), locked: () => say(tr`這筆是共用帳，請到「共用」改`),
   note: p => (outbox.some(o => o.id === p.id) ? tr`還沒送出` : tr`等 App 收`),
   sides: () => sideSwitch('personal', toShared), shared: () => about && { ...about, open: toShared },
   settings: ({ group, option }) => [group(tr`資料`,
@@ -67,7 +67,7 @@ function say(text) {
 const toRow = p => ({ id: p.id, entry: JSON.parse(exportFile([p])).entries[0] });
 const fromRow = ({ id, entry: e }) => ({
   id, kind: e.kind, amountCents: e.amountCents, category: e.category, name: e.name, date: e.date, account: e.account,
-  budget: e.budget, newCategory: e.newCategory, to: e.toAccount, quantity: e.quantity,
+  budget: e.budget, newCategory: e.newCategory, to: e.toAccount, quantity: e.quantity, edit: e.edit,
 });
 
 // The whole ledger, fetched only when the app has uploaded a newer one. Kept
@@ -163,6 +163,9 @@ async function refresh() {
 // ---------- Drawing ----------
 
 const everything = () => [...waiting.filter(p => !outbox.some(o => o.id === p.id)), ...outbox];
+const added = () => everything().filter(p => !p.edit);
+// The ledger with the changes made here in it
+const current = () => withChanges(ledger, everything().filter(p => p.edit));
 
 const picker = el('input', { type: 'file', hidden: true, onchange: openBackup });
 document.body.append(picker);
@@ -195,11 +198,15 @@ function draw() {
       el('button.primary', { onclick: toShared }, tr`去登入`));
   }
   // One the app has taken in shows once, from the uploaded ledger
-  app.replaceChildren(...screens.body(ledger, allEntries(ledger, everything(), form), [
+  const shown = current();
+  app.replaceChildren(...screens.body(shown, allEntries(shown, added(), form), [
     outbox.length ? el('.card.notice', {},
       el('.line', {}, el('p', {}, tr`${outbox.length} 筆還沒送出`), el('button.small', { onclick: refresh }, tr`再試一次`)),
       el('p.note', {}, tr`已經存在這支手機上，連上網路後會自動送出。`)) : null,
     offline && !outbox.length ? el('p.note', {}, tr`現在連不上網路，看到的可能不是最新的。`) : null,
+    shown?.removed?.length ? el('.card.notice', {}, el('p', {}, tr`等 App 刪除`), shown.removed.map(({ entry, change }) =>
+      el('.line', {}, el('p.note', {}, `${entry.date.getMonth() + 1}/${entry.date.getDate()} ${entry.name || named(ledger, entry).category[1]} ${money(entry.amountCents)}`),
+        el('button.small', { onclick: () => drop(change, tr`已復原`) }, tr`復原`)))) : null,
     // Before the app has uploaded anything (or with that switched off)
     ledger ? null : el('p.note', {}, loaded ? tr`打開一次 App，以前的帳就會出現在這裡。` : tr`載入帳本中…`),
     form || !loaded ? null : el('.card.notice', {},
@@ -217,31 +224,70 @@ function addButton() {
 
 // ---------- Writing ----------
 
-function record(editing = null) {
+// Kept in this browser, then sent
+function queue(entry, message) {
+  const list = outbox.some(o => o.id === entry.id) ? outbox.map(o => (o.id === entry.id ? entry : o)) : [...outbox, entry];
+  if (!remember(OUTBOX, list)) { say(tr`存不進瀏覽器，這筆沒有記下來。請關掉私密瀏覽再試。`); return false; }
+  outbox = list;
+  navigator.storage?.persist?.();
+  draw();
+  say(message);
+  send();
+  return true;
+}
+
+// The names the form offers, with the subcategories typed here
+function namesNow() {
   const names = structuredClone(form);
   for (const p of everything()) {
     const main = p.newCategory && names[p.kind].find(m => m.name === p.category[0]);
     if (main && !main.children.includes(p.category[1])) main.children.push(p.category[1]);
   }
+  return names;
+}
+
+function record(editing = null) {
   openEntry(editing, {
-    day: screens.day(), form: names, entries: allEntries(ledger, everything(), form),
+    day: screens.day(), form: namesNow(), entries: allEntries(current(), added(), form),
     save: (entry, isNew) => {
       // Already in the cloud: changed there, and only if the app hasn't taken it
       if (!isNew && !outbox.some(o => o.id === entry.id)) { change(entry); return true; }
-      const list = isNew ? [...outbox, entry] : outbox.map(o => (o.id === entry.id ? entry : o));
-      if (!remember(OUTBOX, list)) { say(tr`存不進瀏覽器，這筆沒有記下來。請關掉私密瀏覽再試。`); return false; }
-      outbox = list;
-      navigator.storage?.persist?.();
-      draw();
-      say(isNew ? tr`已記 ${entry.name || entry.to || entry.category[1]} ${money(entry.amountCents)}` : tr`已更新`);
-      send();
-      return true;
+      return queue(entry, isNew ? tr`已記 ${entry.name || entry.to || entry.category[1]} ${money(entry.amountCents)}` : tr`已更新`);
     },
     remove: entry => { drop(entry); return true; },
   });
 }
 
-const TAKEN = tr`這筆已經收進 App 了，請在 App 裡改。`;
+// One already in the ledger: what's changed is sent, and the app applies it.
+// One change per entry waits at a time, always against the ledger as uploaded.
+function changeOld(e) {
+  const original = ledger.entries.find(o => o.id === e.id), before = named(ledger, original), shown = current();
+  const { id, createdAt } = original, change = e.change, names = namesNow();
+  // Its category may be hidden, and so not among the ones on offer
+  const [name, leaf] = [e.main, e.leaf];
+  if (e.categoryId !== null && e.kind !== 'investment') {
+    let main = names[e.kind].find(m => m.name === name);
+    if (!main) names[e.kind].push(main = { name, colorHex: e.colorHex, symbol: e.symbol, budget: null, children: [] });
+    if (!main.children.includes(leaf)) main.children.push(leaf);
+  }
+  const edit = more => ({ id, createdAt, at: changeTime(original), ...more });
+  openEntry({
+    ...named(shown, shown.entries.find(o => o.id === id)), id: change?.id ?? newId(), newCategory: change?.newCategory,
+    original: e.currency !== 'TWD' && e.originalCents ? { currency: e.currency, cents: e.originalCents } : null,
+  }, {
+    form: names, entries: allEntries(shown, added(), form),
+    save: entry => {
+      const changed = changedFields(before, entry);
+      if (changed.length) return queue({ ...entry, edit: edit({ changed }) }, tr`已更新，下次打開 App 會套用`);
+      // Back to how it was
+      if (change) drop(change, tr`已復原`);
+      return true;
+    },
+    remove: entry => queue({ ...before, id: entry.id, edit: edit({ changed: [], delete: true }) }, tr`已刪除，下次打開 App 會套用`),
+  });
+}
+
+const TAKEN = tr`App 剛收走這筆，請再改一次。`;
 
 async function change(entry) {
   if (db) {
@@ -254,7 +300,7 @@ async function change(entry) {
   say(tr`已更新`);
 }
 
-async function drop(entry) {
+async function drop(entry, message = tr`已刪除`) {
   // One on its way finishes first, so it isn't left behind in the cloud
   if (sending) await sending;
   if (outbox.some(o => o.id === entry.id)) {
@@ -268,7 +314,7 @@ async function drop(entry) {
   }
   waiting = waiting.filter(p => p.id !== entry.id);
   draw();
-  say(tr`已刪除`);
+  say(message);
 }
 
 // ---------- Start ----------
