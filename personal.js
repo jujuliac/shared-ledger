@@ -3,6 +3,8 @@ import { tr, followPhone } from "../ledger-backup-viewer/lang.js";
 // to look at only), new entries written here, and changes made here to the ones
 // in the ledger. Those wait in shared_personal_inbox, which only the login that wrote them can read, and
 // the app takes them in (and deletes them there) the next time it's opened.
+// The page shows them as done; it only says when the app last synced, and
+// asks for the app to be opened once they've waited for days.
 // Each is kept in this browser first and sent after, so none is lost offline.
 import { glyph, newId, openEntry } from '../ledger-backup-viewer/entry.js';
 import { el, ledgerScreens } from '../ledger-backup-viewer/screens.js';
@@ -41,17 +43,23 @@ let about = null; // the shared ledger, for 首頁: who owes whom, this month's 
 const toShared = () => location.replace(home);
 const screens = ledgerScreens({
   record: p => record(p), change: e => changeOld(e), redraw: () => draw(), locked: () => say(tr`這筆是共用帳，請到「共用」改`),
-  note: p => (outbox.some(o => o.id === p.id) ? tr`還沒送出` : tr`等 App 收`),
+  note: p => (outbox.some(o => o.id === p.id) ? tr`還沒送出` : null),
   sides: () => sideSwitch('personal', toShared), shared: () => about && { ...about, open: toShared },
   settings: ({ group, option }) => [group(tr`資料`,
-    savedAt ? option('ui.refresh', 0x5cd6ff, tr`重新整理`, tr`App 的帳本：${stamp(savedAt)} 更新`, async () => { await refresh(); say(offline ? tr`現在連不上網路` : tr`已更新`); }) : null,
+    savedAt ? option('ui.refresh', 0x5cd6ff, tr`重新整理`, tr`App 上次同步：${when(savedAt)}`, async () => { await refresh(); say(offline ? tr`現在連不上網路` : tr`已更新`); }) : null,
     option('ui.file', 0x5cd6ff, tr`用備份檔`, tr`App 打不開時，可以選一份備份檔來看`, () => picker.click()))],
   // The bar on the shared page opens the tab that was tapped
   start: ['home', 'stats', 'settings'].find(tab => tab === location.hash.slice(1)) ?? 'list',
 });
 history.replaceState(null, '', location.pathname + location.search);
 sideSwipe(app, by => { if (by > 0 && screens.onList()) toShared(); });
-const stamp = text => { const d = new Date(text); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const DAY = 864e5, midnight = date => new Date(date).setHours(0, 0, 0, 0);
+// 今天 14:20, 昨天 09:05, 12/20 18:00
+function when(text) {
+  const d = new Date(text), time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const days = Math.round((midnight(Date.now()) - midnight(d)) / DAY);
+  return days === 0 ? tr`今天 ${time}` : days === 1 ? tr`昨天 ${time}` : `${d.getMonth() + 1}/${d.getDate()} ${time}`;
+}
 
 let toastTimer;
 function say(text) {
@@ -65,9 +73,9 @@ function say(text) {
 
 // What the app reads: the same shape as an entry in the backup page's file
 const toRow = p => ({ id: p.id, entry: JSON.parse(exportFile([p])).entries[0] });
-const fromRow = ({ id, entry: e }) => ({
+const fromRow = ({ id, entry: e, created_at }) => ({
   id, kind: e.kind, amountCents: e.amountCents, category: e.category, name: e.name, date: e.date, account: e.account,
-  budget: e.budget, newCategory: e.newCategory, to: e.toAccount, quantity: e.quantity, edit: e.edit,
+  budget: e.budget, newCategory: e.newCategory, to: e.toAccount, quantity: e.quantity, edit: e.edit, since: created_at,
 });
 
 // The whole ledger, fetched only when the app has uploaded a newer one. Kept
@@ -125,7 +133,7 @@ async function load() {
   if (!db) return;
   // All at once; each shows as it arrives
   const [{ data, error }] = await Promise.all([
-    db.from(TABLE).select('id, entry').order('created_at'),
+    db.from(TABLE).select('id, entry, created_at').order('created_at'),
     loadLedger().then(() => { loaded = true; drawIfChanged(); },
       error => { console.warn(error); say(tr`雲端的帳本讀不出來，還是可以先記帳。`); }),
     loadShared().then(drawIfChanged, () => {}),
@@ -144,7 +152,7 @@ function send() {
         const { error } = await db.from(TABLE).upsert(toRow(next));
         if (error) { offline = true; return; }
       }
-      waiting = [...waiting.filter(p => p.id !== next.id), next];
+      waiting = [...waiting.filter(p => p.id !== next.id), { ...next, since: waiting.find(p => p.id === next.id)?.since ?? new Date().toISOString() }];
       // Changed again while it was on its way: that version goes next
       outbox = outbox.filter(p => p !== next);
       remember(OUTBOX, outbox);
@@ -166,6 +174,20 @@ const everything = () => [...waiting.filter(p => !outbox.some(o => o.id === p.id
 const added = () => everything().filter(p => !p.edit);
 // The ledger with the changes made here in it
 const current = () => withChanges(ledger, everything().filter(p => p.edit));
+
+// How far the app is behind, said only when there's something to say: changes
+// made here wait for it, or its ledger is old. Loud once that has gone on for
+// days, as nothing reaches the ledger until the app is opened.
+const WAITED = 3 * DAY, OLD = 7 * DAY;
+function behind() {
+  if (!savedAt || sample) return null;
+  const synced = tr`App 上次同步：${when(savedAt)}`, since = waiting.map(p => Date.parse(p.since)).filter(Boolean);
+  if (since.length && Date.now() - Math.min(...since) > WAITED) return el('.card.notice', {},
+    el('p', {}, tr`${waiting.length} 筆還沒進 App`), el('p.note', {}, tr`打開一次 App，就會收進帳本。`), el('p.note', {}, synced));
+  if (Date.now() - Date.parse(savedAt) > OLD) return el('.card.notice', {},
+    el('p', {}, synced), el('p.note', {}, tr`打開一次 App，之後在 App 記的帳才會出現在這裡。`));
+  return waiting.length ? el('p.note', {}, synced) : null;
+}
 
 const picker = el('input', { type: 'file', hidden: true, onchange: openBackup });
 document.body.append(picker);
@@ -204,7 +226,8 @@ function draw() {
       el('.line', {}, el('p', {}, tr`${outbox.length} 筆還沒送出`), el('button.small', { onclick: refresh }, tr`再試一次`)),
       el('p.note', {}, tr`已經存在這支手機上，連上網路後會自動送出。`)) : null,
     offline && !outbox.length ? el('p.note', {}, tr`現在連不上網路，看到的可能不是最新的。`) : null,
-    shown?.removed?.length ? el('.card.notice', {}, el('p', {}, tr`等 App 刪除`), shown.removed.map(({ entry, change }) =>
+    behind(),
+    shown?.removed?.length ? el('.card.notice', {}, el('p', {}, tr`已刪除`), shown.removed.map(({ entry, change }) =>
       el('.line', {}, el('p.note', {}, `${entry.date.getMonth() + 1}/${entry.date.getDate()} ${entry.name || named(ledger, entry).category[1]} ${money(entry.amountCents)}`),
         el('button.small', { onclick: () => drop(change, tr`已復原`) }, tr`復原`)))) : null,
     // Before the app has uploaded anything (or with that switched off)
@@ -278,12 +301,12 @@ function changeOld(e) {
     form: names, entries: allEntries(shown, added(), form),
     save: entry => {
       const changed = changedFields(before, entry);
-      if (changed.length) return queue({ ...entry, edit: edit({ changed }) }, tr`已更新，下次打開 App 會套用`);
+      if (changed.length) return queue({ ...entry, edit: edit({ changed }) }, tr`已更新`);
       // Back to how it was
       if (change) drop(change, tr`已復原`);
       return true;
     },
-    remove: entry => queue({ ...before, id: entry.id, edit: edit({ changed: [], delete: true }) }, tr`已刪除，下次打開 App 會套用`),
+    remove: entry => queue({ ...before, id: entry.id, edit: edit({ changed: [], delete: true }) }, tr`已刪除`),
   });
 }
 
@@ -295,7 +318,7 @@ async function change(entry) {
     if (error) return say(tr`沒有改到，請連上網路再試一次。`);
     if (!data.length) { say(TAKEN); return refresh(); }
   }
-  waiting = waiting.map(p => (p.id === entry.id ? entry : p));
+  waiting = waiting.map(p => (p.id === entry.id ? { ...entry, since: p.since } : p));
   draw();
   say(tr`已更新`);
 }
